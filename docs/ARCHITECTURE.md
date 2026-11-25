@@ -144,6 +144,8 @@ Seeing a page and having verified access to a channel are separate, and only the
 | `identity.ts`               | Two independent signals plus the user's confirmation, per page view |
 | `readiness.ts`              | All checks must be OK; today `liveReadAllowed` is always false      |
 | `core/evidence/sanitize.ts` | Keeps page structure; removes everything not known to be harmless   |
+| `core/evidence/private.ts`  | IDs found on the page and private words: exact bans, then a check   |
+| `core/evidence/pilot.ts`    | Numbers about one attempt, nothing from the page                    |
 | `core/evidence/inspect.ts`  | Describes and compares captures; its results reach nothing else     |
 
 - **Adapters get plain data.** `StudioDomAdapter.parse` receives a frozen `PageNode`, never a live page, so

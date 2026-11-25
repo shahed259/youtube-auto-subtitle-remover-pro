@@ -17,7 +17,16 @@ import {
   textCandidates,
   type RawNode,
 } from '@/core/evidence/sanitize';
-import { looksLikeId, sensitiveIn } from '@/core/evidence/sensitive';
+import { pilotReport, type PilotInput } from '@/core/evidence/pilot';
+import {
+  idsIn,
+  isBanned,
+  MAX_IDS,
+  parsePrivateWords,
+  presentIn,
+  remaining,
+} from '@/core/evidence/private';
+import { looksLikeId, looksLikeWords, sensitiveIn } from '@/core/evidence/sensitive';
 import type { Scenario } from '@/core/studio/contract';
 
 type Attrs = Record<string, string>;
@@ -99,6 +108,201 @@ describe('recognising personal details', () => {
     for (const word of ['subtitles', 'VfPpkdBtnContainer', 'tooltip-text', 'row']) {
       expect(looksLikeId(word), word).toBe(false);
     }
+  });
+});
+
+/** The same numbers every time, so a failure can be repeated. */
+function randomIds(count: number, length: number, seed = 7): string[] {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  let state = seed;
+  const next = () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return (state >>> 8) % 64;
+  };
+  return Array.from({ length: count }, () =>
+    Array.from({ length }, () => letters[next()]).join(''),
+  );
+}
+
+describe('random IDs', () => {
+  const survives = (value: string) => {
+    const { root } = sanitize(page(el('p', { class: value, id: value })), new Set());
+    return JSON.stringify(root).includes(value);
+  };
+
+  it('almost never look like words, with or without a prefix', () => {
+    const ids = randomIds(20_000, 11);
+    for (const prefix of ['', 'row-', 'item_', 'video-row-']) {
+      const missed = ids.filter((id) => looksLikeWords(prefix + id)).length;
+      // Recognising IDs alone missed 9 to 16 in 100. Of 2,000,000 random ones, 15 in 10,000 pass here.
+      expect(missed / ids.length, prefix).toBeLessThan(0.005);
+    }
+    const channels = randomIds(5_000, 22).map((id) => `UC${id}`);
+    expect(channels.filter((id) => looksLikeWords(`row-${id}`))).toEqual([]);
+  });
+
+  it('never survive when a link on the page names them, however they look', () => {
+    // The ones a pattern cannot tell from words, and the awkward shapes.
+    const shapes = ['abcdefghijk', 'LooksLikeAb', 'row-of-item', '___________', 'aaa-bbb-ccc'];
+    for (const id of [...shapes, ...randomIds(300, 11)]) {
+      for (const link of [
+        `https://studio.youtube.com/video/${id}/edit`,
+        `/watch?v=${id}&t=1`,
+        `https://youtu.be/${id}`,
+        `https://i.ytimg.com/vi/${id}/default.jpg`,
+      ]) {
+        const root = page(
+          el('a', { href: link }),
+          el('div', { id: `row-${id}`, class: `cell ${id}`, 'data-testid': id }, id),
+        );
+        const ids = idsIn(root);
+        expect(ids, link).toContain(id.toLowerCase());
+        const { root: clean } = sanitize(root, new Set([id]), ids);
+        expect(JSON.stringify(clean).toLowerCase()).not.toContain(id.toLowerCase());
+        expect(remaining(clean, ids)).toBe(0);
+        expect(textCandidates(root, ids).map((c) => c.text)).not.toContain(id);
+      }
+    }
+  });
+
+  // `B` stands for a backslash.
+  it.each([
+    '"B/videoB/IDB/edit"',
+    '%2Fvideo%2FID%2Fedit',
+    '"Bu002FvideoBu002FID"',
+    '/watch?x=1&amp;v=ID&amp;t=2',
+    '%3Fv%3DID%26t',
+    'watch?x=1Bu0026vBu003DID"',
+    '{B"videoIdB":B"IDB"}',
+    "{'videoId': 'ID'}",
+    'https://i.ytimg.com/vi_webp/ID/x.webp',
+  ])('are found however the file writes them: %s', (text) => {
+    const written = text.replaceAll('B', String.fromCharCode(92));
+    for (const id of ['abcdefghijk', 'aB3-_dEfGhI', '-bcdefghij-']) {
+      expect(idsIn(page(), written.replaceAll('ID', id))).toContain(id.toLowerCase());
+    }
+  });
+
+  it.each(['%2Fchannel%2FID', '"Bu002FchannelBu002FID"', '"channelId":"ID"', 'x=ID;', 'ID'])(
+    'are found for channels too: %s',
+    (text) => {
+      const written = text.replaceAll('B', String.fromCharCode(92));
+      for (const id of [
+        `UC${'a'.repeat(22)}`,
+        `UC-${'b'.repeat(20)}-`,
+        `UC${'aB3_'.repeat(5)}--`,
+      ]) {
+        const value = written.replace(/ID$|ID(?=[";])/, id);
+        expect(idsIn(page(), value), value).toContain(id.toLowerCase());
+      }
+    },
+  );
+
+  it('are refused when there are too many to check, never half checked', () => {
+    const links = randomIds(MAX_IDS + 50, 11).map((id) => el('a', { href: `/video/${id}/edit` }));
+    expect(idsIn(page(...links)).length).toBeGreaterThan(MAX_IDS);
+    expect(idsIn(page(...links.slice(0, 100))).length).toBe(100);
+  });
+
+  it('are found in code and settings too, which are searched but never kept', () => {
+    const root = page(
+      el('script', {}, 'x={"videoId":"abcdefghijk","channelId":"UC' + 'a'.repeat(22) + '"}'),
+    );
+    expect([...idsIn(root)].sort()).toEqual(['abcdefghijk', `uc${'a'.repeat(22)}`]);
+    expect(survives('row')).toBe(true);
+  });
+});
+
+describe('private words', () => {
+  const words = (text: string) => parsePrivateWords(text).words;
+
+  it('are read one per line, ignoring case and spacing, and say what was not used', () => {
+    expect(words('  My   Channel \n\nJane\n')).toEqual(['my channel', 'jane']);
+    expect(words('jane.doe@example.com')).toEqual(['jane.doe@example.com', 'jane.doe']);
+    expect(words('@MyHandle')).toEqual(['@myhandle', 'myhandle']);
+    expect(words('আমার চ্যানেল')).toEqual(['আমার চ্যানেল']);
+    expect(parsePrivateWords('ab\n' + 'x'.repeat(201)).ignored).toBe(2);
+    expect(
+      parsePrivateWords(Array.from({ length: 60 }, (_, i) => `word${i}`).join('\n')).ignored,
+    ).toBe(20);
+  });
+
+  it('never survive, wherever they are and whatever was ticked', () => {
+    for (const word of ['jane', 'my channel', 'excel tutorial', 'আমার চ্যানেল', 'style-scope']) {
+      const banned = words(word);
+      const shown = word.toUpperCase();
+      const root = page(
+        el('div', { class: `row ${word}`, id: word, role: word, title: shown }, `About ${shown} `),
+        el('div', { class: word.replace(' ', '  '), 'aria-label': `x ${word} y` }, word),
+        el('p', { [word.replace(/[^a-z-]/g, 'x')]: '' }),
+        el(`made-${word.replace(/[^a-z-]/g, '') || 'up'}`, {}),
+      );
+      const clean = sanitize(root, new Set([word, shown, `About ${shown}`, 'row']), banned);
+      expect(remaining(clean.root, banned), word).toBe(0);
+      expect(clean.removed.banned).toBeGreaterThan(0);
+      expect(textCandidates(root, banned)).toEqual([]);
+    }
+  });
+
+  it('stop a file from being made if one is still there', async () => {
+    const root = page(el('made-up-row', { class: 'row jane' }));
+    const careless = sanitize(root, new Set());
+    await expect(createBundle(careless, declared('automatic-only'), ['jane'])).rejects.toThrow(
+      'not clean',
+    );
+    const careful = sanitize(root, new Set(), ['jane']);
+    expect((await createBundle(careful, declared('automatic-only'), ['jane'])).status).toBe(
+      'NOT VERIFIED',
+    );
+  });
+
+  it('are counted on the page, so a misspelling shows', () => {
+    const root = page(el('p', { title: 'By JANE' }, 'My  Channel'));
+    expect(presentIn(root, words('jane\nmy channel\nsomeone else'))).toBe(2);
+    expect(isBanned('', ['x'])).toBe(false);
+    expect(isBanned('anything', [])).toBe(false);
+  });
+});
+
+describe('pilot report', () => {
+  const root = page(
+    el('made-up-row', { class: 'row jane', 'data-x': 'someone@example.com' }, 'My private title'),
+    el('a', { href: '/video/abcdefghijk/edit' }),
+  );
+  const banned = [...idsIn(root), 'jane', 'private title'];
+  const input: PilotInput = {
+    appVersion: '1.0.0',
+    build: 'testbuild',
+    scenario: 'automatic-only',
+    uiLanguage: 'en',
+    facts: {
+      kilobytes: 12,
+      elements: 4,
+      depth: 2,
+      customElementTypes: 2,
+      closedParts: 0,
+      frames: 0,
+    },
+    problem: null,
+    result: sanitize(root, new Set(['My private title']), banned),
+    privateWords: { given: 2, onPage: 2, left: 0 },
+    ids: { found: 1, left: 0 },
+  };
+
+  it('holds numbers and nothing from the page', () => {
+    const text = JSON.stringify(pilotReport(input));
+    expect(text).not.toMatch(/jane|private title|abcdefghijk|someone|made-up|row/i);
+    expect(pilotReport(input)).toMatchObject({ kept: { elements: 4 }, sanitizer: 2 });
+    // Apart from fixed names, only numbers.
+    const values = (value: unknown): unknown[] =>
+      typeof value === 'object' && value !== null ? Object.values(value).flatMap(values) : [value];
+    const texts = values(pilotReport(input)).filter((v) => typeof v === 'string');
+    expect(texts.sort()).toEqual(['1.0.0', 'automatic-only', 'en', 'evidence-pilot', 'testbuild']);
+  });
+
+  it('can be made when the page could not be used at all', () => {
+    const failed = { ...input, facts: null, result: null, problem: 'too-large' as const };
+    expect(pilotReport(failed)).toMatchObject({ problem: 'too-large', kept: null, removed: null });
   });
 });
 

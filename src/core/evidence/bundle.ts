@@ -1,5 +1,6 @@
 import { DigestSchema, ScenarioSchema, type PageNode } from '@/core/studio/contract';
 import { z } from '@/core/zod';
+import { remaining, type Banned } from './private';
 import {
   countNodes,
   EvidenceError,
@@ -10,7 +11,8 @@ import {
 } from './sanitize';
 import { SENSITIVE_KINDS } from './sensitive';
 
-export const SANITIZER_VERSION = 1;
+/** 2: attribute words must look like words; IDs on the page and private words are banned. */
+export const SANITIZER_VERSION = 2;
 export const MAX_FILE_BYTES = 15_000_000;
 
 const PageNodeSchema: z.ZodType<PageNode> = z.lazy(() =>
@@ -45,6 +47,7 @@ export const EvidenceBundleSchema = z.strictObject({
     elements: count,
     values: count,
     texts: count,
+    banned: count,
     sensitive: z.partialRecord(z.enum(SENSITIVE_KINDS), count),
   }),
   page: PageNodeSchema,
@@ -72,9 +75,13 @@ async function digestOf(declared: Declaration, page: PageNode): Promise<string> 
 export async function createBundle(
   sanitized: Sanitized,
   declared: Declaration,
+  banned: Banned = [],
 ): Promise<EvidenceBundle> {
   const problems = sanitizationProblems(sanitized.root);
-  if (problems.length > 0) throw new EvidenceError('The result was not clean, so it was not made.');
+  // Checked on the result itself, so a mistake in the cleaning cannot pass unnoticed.
+  if (problems.length > 0 || remaining(sanitized.root, banned) > 0) {
+    throw new EvidenceError('The result was not clean, so it was not made.');
+  }
   return EvidenceBundleSchema.parse({
     schema: 1,
     kind: 'studio-page-evidence',

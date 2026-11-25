@@ -27,7 +27,10 @@ const file = (name: string, text: string) => ({
   buffer: Buffer.from(text),
 });
 
+const privateWords = (panel: Page) => panel.getByLabel(/^Private words to check/);
+
 async function makeBundle(panel: Page, marker: string, scenario: string, keep = true) {
+  await privateWords(panel).fill('My private video\nsomeone@example.com');
   await panel.getByLabel('Saved page (.html)').setInputFiles(file('page.html', savedPage(marker)));
   if (keep) await panel.getByRole('checkbox', { name: new RegExp(`^${marker}`) }).check();
   // Has to be chosen for every file.
@@ -105,6 +108,97 @@ test('sanitizes a saved page on this device and keeps only what was ticked', asy
     return JSON.stringify([names, localStorage.length, sessionStorage.length]);
   });
   expect(stored).toBe('[["auto-subtitle-remover"],0,0]');
+  expect(ext.problems).toEqual([]);
+});
+
+test('checks private words, and will not save without them', async ({ ext }) => {
+  const { panel } = ext;
+  await openDiagnostics(panel, 'Evidence');
+  await panel
+    .getByLabel('Saved page (.html)')
+    .setInputFiles(file('p.html', savedPage('Automatic')));
+  await panel.getByLabel('This page shows').selectOption('automatic-only');
+  const save = button(panel, 'Save sanitized file');
+  await expect(panel.getByText('Enter private words, so they can be checked.')).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await privateWords(panel).fill('Not on this page at all');
+  await expect(panel.getByText(/None was found on the page/)).toBeVisible();
+  await privateWords(panel).fill('my PRIVATE video\nab');
+  await expect(
+    panel.getByText(/1 checked, 1 on the page, 0 left\. IDs: 1 on the page, 0 left\./),
+  ).toBeVisible();
+  await expect(panel.getByText(/1 private word not used/)).toBeVisible();
+  // Never offered for keeping either.
+  await expect(panel.getByRole('checkbox', { name: /private video/ })).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await panel.setViewportSize({ width: 360, height: 1_700 });
+  await panel.screenshot({ path: 'test-results/shots/evidence-pilot.png' });
+
+  // Numbers only: nothing the user typed and nothing from the page.
+  const { name, text } = await download(panel, 'Save pilot report (numbers only)');
+  expect(name).toBe('evidence-pilot.json');
+  for (const secret of ['private video', 'someone', 'dQw4w9WgXcQ', 'made-up', 'ya29']) {
+    expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
+  }
+  expect(JSON.parse(text)).toMatchObject({
+    problem: null,
+    privateWords: { given: 1, onPage: 1, left: 0 },
+    ids: { found: 1, left: 0 },
+  });
+  expect(await panel.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
+
+test('bans an ID that only the head of the page names, however it is written', async ({ ext }) => {
+  const { panel } = ext;
+  await openDiagnostics(panel, 'Evidence');
+  // Shapes that pass for words, so only an exact ban can catch them.
+  const [inCode, inLink, encoded] = ['abcdefghijk', 'lookslikeab', 'justletters'];
+  const html = `<!doctype html><html><head><script>x={"videoId":"${inCode}"}</script>
+    <link rel="canonical" href="https://studio.youtube.com/video/${inLink}/edit">
+    <meta content="https%3A%2F%2Fstudio.youtube.com%2Fvideo%2F${encoded}%2Fedit"></head>
+    <body><p>My private video</p>
+    <div class="row ${inCode}" id="${inLink}"><b data-testid="${encoded}"></b></div></body></html>`;
+  await privateWords(panel).fill('My private video');
+  await panel.getByLabel('Saved page (.html)').setInputFiles(file('head.html', html));
+  await panel.getByLabel('This page shows').selectOption('automatic-only');
+  await expect(panel.getByText(/IDs: 3 on the page, 0 left./)).toBeVisible();
+  const { text } = await download(panel, 'Save sanitized file');
+  for (const id of [inCode, inLink, encoded]) expect(text).not.toContain(id);
+  expect(text).toContain('"tag": "div"'); // The structure stays; a value naming an ID goes whole.
+});
+
+test('a page that cannot be used still gives a report without any of it', async ({ ext }) => {
+  const { panel } = ext;
+  await openDiagnostics(panel, 'Evidence');
+  const many = `<body><p>My private video</p>${'<i></i>'.repeat(60_010)}</body>`;
+  await panel.getByLabel('Saved page (.html)').setInputFiles(file('big.html', many));
+  await expect(
+    panel.getByText('The page has too many elements to read safely.').first(),
+  ).toBeVisible();
+  await expect(button(panel, 'Save sanitized file')).toHaveCount(0);
+  const { text } = await download(panel, 'Save pilot report (numbers only)');
+  expect(text).not.toContain('private video');
+  expect(JSON.parse(text)).toMatchObject({
+    problem: 'too-many-elements',
+    facts: { elements: 60_012 },
+    kept: null,
+  });
+  await button(panel, 'Discard').click();
+
+  const ids = Array.from(
+    { length: 520 },
+    (_, i) => `<a href="/video/${String(i).padStart(11, 'a')}/x"></a>`,
+  );
+  await panel.getByLabel('Saved page (.html)').setInputFiles(file('ids.html', ids.join('')));
+  await expect(panel.getByText(/names too many videos or channels/).first()).toBeVisible();
+  await expect(button(panel, 'Save sanitized file')).toHaveCount(0);
+
+  // Content Chrome saved as closed parts is counted and never read.
+  const closed =
+    '<body><div><template shadowrootmode="open"><p>My private video</p></template></div></body>';
+  await panel.getByLabel('Saved page (.html)').setInputFiles(file('closed.html', closed));
+  await expect(panel.getByText(/1 closed part,/)).toBeVisible();
   expect(ext.problems).toEqual([]);
 });
 

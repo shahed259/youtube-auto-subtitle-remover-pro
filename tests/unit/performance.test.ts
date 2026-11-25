@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_CHANNEL, MockStudioAdapter } from '@/adapters/mock/mock-studio-adapter';
 import { classifyVideo, countVerdicts, summarizeAudit } from '@/core/classification/classify';
+import { idsIn, MAX_IDS, remaining } from '@/core/evidence/private';
 import { sanitize, textCandidates, type RawNode } from '@/core/evidence/sanitize';
 import type { Video } from '@/core/domain/models';
 import type { CaptionTrack } from '@/core/queue/models';
@@ -121,6 +122,28 @@ describe('evidence pages', () => {
     const page = rows(29_000);
     expect(time(() => textCandidates(page))).toBeLessThan(3_000);
     expect(time(() => sanitize(page, new Set(['Automatic'])))).toBeLessThan(3_000);
+  });
+
+  it('stays quick with as many IDs and private words as are allowed', () => {
+    const page = rows(29_000);
+    const banned = Array.from({ length: MAX_IDS + 40 }, (_, i) => `banned-${i}-abcdefg`);
+    expect(time(() => sanitize(page, new Set(), [...banned]))).toBeLessThan(6_000);
+    const { root } = sanitize(page, new Set(), banned);
+    expect(time(() => remaining(root, banned))).toBeLessThan(6_000);
+    expect(time(() => idsIn(page))).toBeLessThan(3_000);
+    const long: RawNode = {
+      tag: 'body',
+      attrs: [],
+      children: ['/video/'.repeat(100_000), '?v='.repeat(200_000), 'UC'.repeat(300_000)],
+    };
+    expect(time(() => idsIn(long))).toBeLessThan(3_000);
+    // As large as a saved page may be, with the pieces that start a match everywhere.
+    const slash = `${String.fromCharCode(92)}u002F`;
+    const piece = `"videoId":"x" ${slash}video${slash} ?v= UC &list= %2F ;v%3D`;
+    const source = piece.repeat(Math.ceil(40e6 / piece.length));
+    const start = performance.now();
+    idsIn({ tag: 'body', attrs: [], children: [] }, source);
+    expect(performance.now() - start).toBeLessThan(20_000);
   });
 
   it('a hostile string cannot make a check run away', () => {

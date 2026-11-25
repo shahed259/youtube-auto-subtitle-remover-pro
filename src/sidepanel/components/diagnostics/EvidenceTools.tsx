@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useDeferredValue, useMemo, useState, type ChangeEvent } from 'react';
 import {
   bundleFileName,
   createBundle,
@@ -8,12 +8,14 @@ import {
   type EvidenceBundle,
 } from '@/core/evidence/bundle';
 import { compare, inspect } from '@/core/evidence/inspect';
-import { EvidenceError, sanitize, textCandidates, type RawNode } from '@/core/evidence/sanitize';
+import { pilotReport, type PilotProblem } from '@/core/evidence/pilot';
+import { parsePrivateWords, presentIn, remaining } from '@/core/evidence/private';
+import { EvidenceError, sanitize, textCandidates } from '@/core/evidence/sanitize';
 import { SENSITIVE_LABEL, type SensitiveKind } from '@/core/evidence/sensitive';
 import { ScenarioSchema, type Scenario } from '@/core/studio/contract';
 import { Badge, Button, Card } from '@/sidepanel/components/ui';
 import { saveFile } from '@/sidepanel/download';
-import { readSavedPage } from '@/sidepanel/evidence-dom';
+import { MAX_PAGE_BYTES, readSavedPage, type SavedPage } from '@/sidepanel/evidence-dom';
 import { formatCount, plural } from '@/sidepanel/format';
 import { useAppStore } from '@/sidepanel/store/app-store';
 
@@ -42,6 +44,27 @@ async function readText(file: File): Promise<string> {
   return file.text();
 }
 
+const PROBLEM: Record<PilotProblem, string> = {
+  'too-large': 'The file is too large (40 MB at most).',
+  'too-many-elements': 'The page has too many elements to read safely.',
+  'too-many-ids': 'The page names too many videos or channels to check safely.',
+  'too-deep': 'The page is nested too deeply to read safely.',
+  empty: 'There is no page content in this file.',
+  unreadable: 'The file could not be read.',
+};
+
+/** Never throws: what went wrong is part of the result, so it can be reported without the page. */
+async function readPage(file: File): Promise<SavedPage> {
+  const nothing = { kilobytes: Math.round(file.size / 1_024), elements: 0, depth: 0 };
+  const facts = { ...nothing, customElementTypes: 0, closedParts: 0, frames: 0 };
+  if (file.size > MAX_PAGE_BYTES) return { facts, problem: 'too-large', page: null, ids: [] };
+  try {
+    return readSavedPage(await file.text());
+  } catch {
+    return { facts, problem: 'unreadable', page: null, ids: [] };
+  }
+}
+
 export function EvidenceTools() {
   const [bundles, setBundles] = useState<readonly EvidenceBundle[]>([]);
   return (
@@ -62,49 +85,74 @@ export function EvidenceTools() {
 
 function SanitizeCard({ onMade }: { onMade: (bundle: EvidenceBundle) => void }) {
   const notify = useAppStore((s) => s.notify);
-  const [page, setPage] = useState<RawNode | null>(null);
+  const [saved, setSaved] = useState<SavedPage | null>(null);
+  const [privateText, setPrivateText] = useState('');
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState('');
   const [scenario, setScenario] = useState<Scenario | ''>('');
   const [uiLanguage, setUiLanguage] = useState('en');
   const [capturedOn, setCapturedOn] = useState(() => new Date().toISOString().slice(0, 10));
 
-  const candidates = useMemo(() => (page ? textCandidates(page) : []), [page]);
-  const result = useMemo(() => (page ? sanitize(page, keep) : null), [page, keep]);
+  const page = saved?.page ?? null;
+  const ids = useMemo(() => saved?.ids ?? [], [saved]);
+  // Typing stays quick: the page is checked again once there is time.
+  const typed = useDeferredValue(privateText);
+  const own = useMemo(() => parsePrivateWords(typed), [typed]);
+  const banned = useMemo(() => [...ids, ...own.words], [ids, own]);
+  const candidates = useMemo(() => (page ? textCandidates(page, banned) : []), [page, banned]);
+  const result = useMemo(() => (page ? sanitize(page, keep, banned) : null), [page, keep, banned]);
+  const onPage = useMemo(() => (page ? presentIn(page, own.words) : 0), [page, own]);
+  const left = result ? remaining(result.root, own.words) : 0;
+  const idsLeft = result ? remaining(result.root, ids) : 0;
+  const clean = left === 0 && idsLeft === 0 && typed === privateText;
   const declaration = DeclarationSchema.safeParse({ scenario, uiLanguage, capturedOn });
   const shown = candidates
     .filter(({ text }) => text.toLowerCase().includes(search.toLowerCase()))
     .slice(0, 60);
 
+  const discard = () => {
+    setSaved(null);
+    setKeep(new Set());
+    // Never carried over: a capture described by the previous one's answer is worse than none.
+    setScenario('');
+  };
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    setPage(null);
-    setKeep(new Set());
-    // Never carried over: a capture described by the previous one's answer is worse than none.
-    setScenario('');
-    try {
-      const next = readSavedPage(await readText(file));
-      sanitize(next, new Set()); // Refuses what cannot be handled before anything is shown.
-      setPage(next);
-    } catch (error) {
-      notify({ tone: 'error', text: describeError(error) });
-    } finally {
-      input.value = '';
-    }
+    discard();
+    const next = await readPage(file);
+    setSaved(next);
+    if (next.problem) notify({ tone: 'error', text: PROBLEM[next.problem] });
+    input.value = '';
   };
   const save = async () => {
     if (!result || !declaration.success) return;
     try {
-      const bundle = await createBundle(result, declaration.data);
+      const bundle = await createBundle(result, declaration.data, banned);
       saveFile(bundleFileName(bundle), `${JSON.stringify(bundle, null, 1)}\n`, 'json');
       onMade(bundle);
-      setPage(null);
+      discard();
       notify({ tone: 'ok', text: 'Sanitized file saved. Read it yourself before sharing it.' });
     } catch (error) {
       notify({ tone: 'error', text: describeError(error) });
     }
+  };
+  const saveReport = () => {
+    if (!saved) return;
+    const report = pilotReport({
+      appVersion: chrome.runtime.getManifest().version,
+      build: __BUILD_ID__,
+      scenario: scenario === '' ? null : scenario,
+      uiLanguage: declaration.success ? declaration.data.uiLanguage : null,
+      facts: saved.facts,
+      problem: saved.problem,
+      result,
+      privateWords: { given: own.words.length, onPage, left },
+      ids: { found: ids.length, left: idsLeft },
+    });
+    saveFile('evidence-pilot.json', `${JSON.stringify(report, null, 2)}\n`, 'json');
+    notify({ tone: 'ok', text: 'Pilot report saved. It contains numbers only.' });
   };
 
   return (
@@ -122,6 +170,61 @@ function SanitizeCard({ onMade }: { onMade: (bundle: EvidenceBundle) => void }) 
             className={FILE}
           />
         </label>
+        <label className="text-xs">
+          <span className="mb-1 block font-medium">Private words to check, one per line</span>
+          <span className="mb-1 block text-ink-mute">
+            Your name, channel name, handle, email, this video’s title. Used on this device only,
+            and never saved.
+          </span>
+          <textarea
+            rows={3}
+            value={privateText}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setPrivateText(event.target.value)}
+            className="w-full rounded-lg border border-navy-600 bg-navy-800 p-2 text-xs"
+          />
+        </label>
+        {saved && (
+          <div className="rounded-lg bg-navy-800 p-2.5 text-xs">
+            <p>
+              Saved page: {formatCount(saved.facts.kilobytes)} KB,{' '}
+              {plural(saved.facts.elements, 'element')},{' '}
+              {plural(saved.facts.closedParts, 'closed part')},{' '}
+              {plural(saved.facts.frames, 'frame')}.
+            </p>
+            {saved.problem && <p className="mt-1 text-danger">{PROBLEM[saved.problem]}</p>}
+            {own.ignored > 0 && (
+              <p className="mt-1 text-warn">
+                {plural(own.ignored, 'private word')} not used: 3 to 200 characters each, 40 at
+                most.
+              </p>
+            )}
+            {page && (
+              <>
+                <p className={`mt-1 ${clean ? 'text-ok' : 'text-danger'}`}>
+                  Private words: {formatCount(own.words.length)} checked, {formatCount(onPage)} on
+                  the page, {formatCount(left)} left. IDs: {formatCount(ids.length)} on the page,{' '}
+                  {formatCount(idsLeft)} left.
+                </p>
+                {own.words.length === 0 && (
+                  <p className="mt-1 text-warn">Enter private words, so they can be checked.</p>
+                )}
+                {own.words.length > 0 && onPage === 0 && (
+                  <p className="mt-1 text-warn">
+                    None was found on the page. Check the spelling, or this may be the wrong file.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {saved && (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={saveReport}>Save pilot report (numbers only)</Button>
+            {!page && <Button onClick={discard}>Discard</Button>}
+          </div>
+        )}
         {page && result && (
           <>
             <Removed
@@ -211,8 +314,12 @@ function SanitizeCard({ onMade }: { onMade: (bundle: EvidenceBundle) => void }) 
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setPage(null)}>Discard</Button>
-              <Button tone="primary" disabled={!declaration.success} onClick={() => void save()}>
+              <Button onClick={discard}>Discard</Button>
+              <Button
+                tone="primary"
+                disabled={!declaration.success || !clean || own.words.length === 0}
+                onClick={() => void save()}
+              >
                 Save sanitized file
               </Button>
             </div>

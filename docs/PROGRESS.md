@@ -11,17 +11,45 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Stage 2: evidence pilot prepared, version 0.6.0
+
+25 November 2026. Nothing has been captured or reviewed, and no Studio page has been read. Steps:
+[STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md).
+
+- **Defect found in review, before any real page was used:** IDs were recognised by shape only, which missed
+  9.4% of random video IDs, and 15.6% behind a prefix such as `row-`. A list of 30 videos would have leaked
+  some. Fixed: IDs the saved file names anywhere are banned exactly, and other attribute words must look like
+  words. A last review found that only the body was searched; now the head, code and encoded links are too. Of 2,000,000 random IDs that appear nowhere else, 0.15% still pass the second check.
+- Private words (names, email, title) are banned, then looked for in the result. No file can be made without
+  any, or while one is left.
+- A pilot report holds numbers only, and can be made even when a page is refused.
+- Pages up to 40 MB are read; too many elements, depth or IDs is a refusal, never a partial check.
+- Evidence files made by 0.5.1 or older are not accepted. None is known to exist.
+- The connection code is unchanged since 0.5.1. Permissions are unchanged.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium:
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 639 passed, 0 failed, 29 files
+- Browser tests: 47 passed, 0 failed
+- Security audit and production build: pass, 10 files
+
+Still needed before any subtitle can be read: B6 (reviewed captures, 0 of 7), B7 or B1 (permission, none
+recorded), a verified channel, and a reviewed `RULES_VERSION` change.
+
 ## Stage 1: Studio page detection, version 0.5.1
 
-Built 25 November 2026. **Not verified on real Studio.** It passes only when the user reports results from
-their own Chrome ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md)). Tests here use blank stand-in pages.
+Built 25 November 2026. **Test B passed in the user's own Chrome on 25 November 2026**: Studio tab, host
+permission, content script registered, content script connected after refreshing Studio, and page address.
+**Not reported: tests A and C to F, and the route line.** They are not assumed
+([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md)). Tests here use blank stand-in pages.
 
 **Reported by the user with 0.5.0:** site access and Studio tab OK, content script and page address
 unavailable.
 
 - **Cause, reproduced in a real browser with the same result:** the Studio tab was open before the extension
   was reloaded. Chrome adds a content script only when a page loads. The report did not include the text
-  under the row, so for the user's own tab this is the likely cause, not a proven one.
+  under the row. The user has since seen it connect after refreshing Studio, which fits this cause.
 - **Why it looked worse than it was:** the page address was taken from the content script, although Chrome
   reports it with the permission the extension already has.
 - **Found on the way:** Chrome reads panel files from disk at once but keeps the old background until the

@@ -1,5 +1,6 @@
 import type { PageNode } from '@/core/studio/contract';
-import { looksLikeId, sensitiveIn, type SensitiveKind } from './sensitive';
+import { isBanned, type Banned } from './private';
+import { looksLikeId, looksLikeWords, sensitiveIn, type SensitiveKind } from './sensitive';
 
 /** A page the user saved, as plain data. Lives in memory only and is never stored. */
 export interface RawNode {
@@ -45,6 +46,8 @@ export interface RemovedCounts {
   elements: number;
   values: number;
   texts: number;
+  /** Values that contained an ID from the page or a word the user named. */
+  banned: number;
   sensitive: Partial<Record<SensitiveKind, number>>;
 }
 
@@ -55,6 +58,10 @@ export interface Sanitized {
 }
 
 export class EvidenceError extends Error {}
+
+function isSafeToken(word: string): boolean {
+  return WORD.test(word) && looksLikeWords(word) && !looksLikeId(word) && !sensitiveIn(word);
+}
 
 export const tidy = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
@@ -78,11 +85,11 @@ function assertBounds(nodes: number, depth: number): void {
  * Short wording found on the page, most frequent first. Nothing is kept unless the user picks it:
  * video titles and names look the same as labels to a program.
  */
-export function textCandidates(root: RawNode, limit = 300): TextCandidate[] {
+export function textCandidates(root: RawNode, banned: Banned = [], limit = 300): TextCandidate[] {
   const counts = new Map<string, number>();
   const add = (value: string) => {
     const text = tidy(value);
-    if (keepable(text)) counts.set(text, (counts.get(text) ?? 0) + 1);
+    if (keepable(text) && !isBanned(text, banned)) counts.set(text, (counts.get(text) ?? 0) + 1);
   };
   let nodes = 0;
   const visit = (node: RawNode, depth: number) => {
@@ -104,20 +111,22 @@ export function textCandidates(root: RawNode, limit = 300): TextCandidate[] {
 
 /**
  * Keeps the structure of a page and removes everything else. An allowlist, not a blocklist: a value
- * survives only if it is known to be harmless, and wording only if the user chose it.
+ * survives only if it is known to be harmless, and wording only if the user chose it. Nothing that
+ * contains a banned ID or word survives at all, whatever else says it may.
  */
-export function sanitize(root: RawNode, keep: ReadonlySet<string>): Sanitized {
-  const removed: RemovedCounts = { elements: 0, values: 0, texts: 0, sensitive: {} };
+export function sanitize(root: RawNode, keep: ReadonlySet<string>, banned: Banned = []): Sanitized {
+  const removed: RemovedCounts = { elements: 0, values: 0, texts: 0, banned: 0, sensitive: {} };
   let nodes = 0;
 
   const note = (value: string) => {
+    if (isBanned(value.slice(0, 2_000), banned)) removed.banned += 1;
     const kind = sensitiveIn(value.slice(0, 500));
     if (kind) removed.sensitive[kind] = (removed.sensitive[kind] ?? 0) + 1;
   };
   const wording = (value: string): string | null => {
     const text = tidy(value);
     if (text === '') return null;
-    if (keep.has(text) && keepable(text)) return text;
+    if (keep.has(text) && keepable(text) && !isBanned(text, banned)) return text;
     removed.texts += 1;
     note(text);
     return null;
@@ -125,12 +134,15 @@ export function sanitize(root: RawNode, keep: ReadonlySet<string>): Sanitized {
   const attributes = (node: RawNode): Record<string, string> => {
     const attrs: Record<string, string> = {};
     for (const [name, value] of node.attrs) {
-      if (!ATTR.test(name) || FORBIDDEN_ATTR.test(name) || sensitiveIn(name)) {
+      const refused = !ATTR.test(name) || FORBIDDEN_ATTR.test(name) || sensitiveIn(name) !== null;
+      if (refused || isBanned(name, banned)) {
         removed.values += 1;
         note(value);
       } else if (TOKEN_ATTRS.has(name)) {
         const words = value.split(/\s+/).filter((w) => w !== '');
-        const safe = words.filter((w) => WORD.test(w) && !looksLikeId(w) && !sensitiveIn(w));
+        // A private phrase can be spread over several words, so the whole value counts too.
+        const whole = isBanned(value, banned);
+        const safe = whole ? [] : words.filter((w) => isSafeToken(w) && !isBanned(w, banned));
         if (safe.length < words.length) {
           removed.values += words.length - safe.length;
           note(value);
@@ -154,7 +166,7 @@ export function sanitize(root: RawNode, keep: ReadonlySet<string>): Sanitized {
   const visit = (node: RawNode, depth: number): PageNode | null => {
     nodes += 1;
     assertBounds(nodes, depth);
-    if (DROPPED.has(node.tag) || !TAG.test(node.tag)) {
+    if (DROPPED.has(node.tag) || !TAG.test(node.tag) || isBanned(node.tag, banned)) {
       removed.elements += 1;
       for (const child of node.children) if (typeof child === 'string') note(child);
       return null;
@@ -207,8 +219,7 @@ export function sanitizationProblems(root: PageNode): string[] {
       } else if (STATE_ATTRS.has(name)) {
         if (!STATE.test(value)) problems.add(`Value of ${name}`);
       } else if (TOKEN_ATTRS.has(name)) {
-        const bad = value.split(' ').some((w) => !WORD.test(w) || looksLikeId(w) || sensitiveIn(w));
-        if (bad) problems.add(`Value of ${name}`);
+        if (value.split(' ').some((w) => !isSafeToken(w))) problems.add(`Value of ${name}`);
       } else problems.add(`Value of ${name}`);
     }
   }

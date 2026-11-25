@@ -56,6 +56,25 @@ export function looksLikeId(word: string): boolean {
   return word.length === 11 && /^[\w-]+$/.test(word) && switches >= 4;
 }
 
+const WORDLIKE = [
+  /^[a-z]{1,30}\d{0,3}$/,
+  /^[A-Z]{1,12}\d{0,3}$/,
+  /^[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*\d{0,3}$/,
+];
+
+/**
+ * Made of ordinary words, such as "row", "style-scope" or "VideoRow2". Anything else is refused: a
+ * random ID is not always recognisable as one, but it almost never looks like words.
+ */
+export function looksLikeWords(value: string): boolean {
+  const parts = value.split(/[-_]+/).filter((part) => part !== '');
+  if (parts.length === 0 || parts.filter((part) => part.length === 1).length > 1) return false;
+  // Single letters and tiny pieces between dashes are how IDs containing dashes come apart.
+  // Words can be said aloud. A long run without a vowel cannot.
+  if (parts.some((part) => /[b-df-hj-np-tv-xz]{5}/i.test(part))) return false;
+  return parts.every((part) => WORDLIKE.some((shape) => shape.test(part)));
+}
+
 /** Some patterns take time proportional to the square of the length. */
 const MAX_SCAN = 1_000;
 

@@ -77,8 +77,9 @@ A saved Studio page contains far more than you can see, **including codes that k
 1. On the page, press `Ctrl+S` (`Cmd+S` on a Mac) and choose **Webpage, Complete**. "HTML only" does not
    contain the list you see.
 2. Open the extension, then **Overview → Open diagnostics → Evidence**.
-3. Under **Sanitize a saved page**, choose the saved `.html` file. It is read on your device, not
-   uploaded and not stored.
+3. Type your private words, one per line: names, email, channel name, handle, video title. Then choose the
+   saved `.html` file. Both stay on your device and are not stored. Private words and IDs **left** must be 0,
+   or no file can be made.
 4. Under **Wording to keep**, tick only labels made by YouTube, such as a status or a column heading.
    Never tick titles, names or anything you wrote. If unsure, leave it out.
 5. Choose what the page shows, the Studio language (`en` for English, `bn` for Bangla) and the date.
@@ -87,8 +88,10 @@ A saved Studio page contains far more than you can see, **including codes that k
    me what got through.
 8. **Delete the saved page** and the folder of the same name next to it, then empty the Recycle Bin.
 
-The tool removes scripts, links, images, IDs, settings and all wording you did not tick. It cannot know
-whether a short phrase is private, which is why wording is off by default. Parts of a page that Chrome
+The tool removes scripts, links, images, IDs, settings and all wording you did not tick. IDs named anywhere
+in the page and your private words are removed exactly. Other IDs are recognised by shape, which can miss
+about 15 in 10,000, and a short phrase you did not list is not known to be private. That is why wording is
+off by default and you read the file yourself. Parts of a page that Chrome
 does not include when saving will be missing; the screenshots cover those.
 
 ## How to clean a screenshot

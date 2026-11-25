@@ -31,6 +31,9 @@
 | Page detection mistaken for access    | Separate checks; an address is never a signal                                | studio-readiness tests                          |
 | Invented Studio selectors             | Every rule must cite reviewed evidence; registries are empty                 | studio-readiness tests                          |
 | Secrets in a saved page               | Allowlist sanitizer; scripts dropped; wording off by default; not stored     | evidence tests, diagnostics e2e                 |
+| IDs that do not look like IDs         | IDs in the page's links and code banned exactly; other words must look real  | evidence tests, random IDs                      |
+| Names the tool cannot know            | Private words banned, then checked in the result; no file if any is left     | evidence tests, diagnostics e2e                 |
+| Reporting a failed capture            | Pilot report: numbers only, made even when the page is refused               | evidence tests, diagnostics e2e                 |
 | Edited or unsafe evidence file        | Strict schema, re-scan and digest on the way in                              | evidence tests                                  |
 | Records of two channels mixed         | Channel checked on plan, store, mark and before and after each batch         | cross-channel tests                             |
 | Stored data damaged                   | Integrity check; damaged records are never acted on                          | db-recovery tests                               |
