@@ -8,14 +8,16 @@ downloaded page.
 | Capability                                  | Verdict                                                   |
 | ------------------------------------------- | --------------------------------------------------------- |
 | Official API with Editor / Editor (Limited) | **Not supported**                                         |
-| Official API with channel-owner consent     | Documented; deletion of ASR tracks **unproven**           |
+| Official API with the owner signed in       | **Closed.** Not possible on this project, permanently     |
 | Automated bulk clicking in Studio           | **Prohibited** without YouTube's prior written permission |
-| A person deleting captions in Studio        | Documented and supported                                  |
+| A person deleting captions in Studio        | Documented. Whether an **Editor** may: not stated         |
+| A person noting what they see in Studio     | Feasible. Built in 0.8.0 (work list)                      |
 | Private Studio endpoints                    | **Prohibited**                                            |
 | Offline audit tool, queue, reports          | Feasible                                                  |
 
 With the access described (Editor or Editor (Limited)), **no compliant route to automated bulk
-removal exists today.** The unblocking step is B1 or B2 below, and neither is a coding task.
+removal exists today.** Unattended work needs B2, which is not a coding task. Work by a person, with the
+extension keeping track, needs no API and no owner login.
 
 ## Findings
 
@@ -85,18 +87,19 @@ This is an engineering reading of the policies, not legal advice.
 
 ## Blockers
 
-| ID  | Blocker                                               | Who can clear it | Evidence that clears it                                       |
-| --- | ----------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
-| B1  | Editor roles cannot use YouTube APIs                  | Channel owner    | Owner signs in with OAuth as the channel and grants the scope |
-| B2  | Studio automation needs written permission            | YouTube          | The written permission                                        |
-| B3  | `captions.delete` on ASR tracks is unproven           | Channel owner    | One owner-approved trial on a disposable video, then verified |
-| B4  | Default quota means roughly 40 days                   | Google           | Approved quota extension (or accept the duration)             |
-| B5  | Regeneration and recovery behaviour unknown           | Owner, via B3    | Re-check the trial video after several days                   |
-| B6  | No real Studio DOM evidence                           | User             | Captured page structure (see Phase 2 entry criteria)          |
-| B7  | Reading the Studio DOM may count as "automated means" | User / YouTube   | User's decision, or B2. Until then: address bar only          |
-| B8  | Name uses "YouTube"; branding rules not yet reviewed  | User             | Review before any Chrome Web Store submission                 |
+| ID  | Blocker                                                 | Who can clear it | What clears it                                                |
+| --- | ------------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
+| B1  | Editor roles cannot use YouTube APIs                    | Nobody: closed   | Owner login is not possible. Never asked for, never waited on |
+| B2  | A program acting in Studio needs written permission     | YouTube          | The written permission                                        |
+| B5  | Whether a removed automatic track comes back: unknown   | Evidence         | Looking again days after an allowed, hand-made removal        |
+| B6  | No evidence of what Studio pages show                   | User             | Stage 2 records and pictures, then page structure             |
+| B7  | A program reading Studio may be "automated means"       | YouTube          | B2. Until then: address bar only                              |
+| B8  | Name uses "YouTube"; branding rules not yet reviewed    | User             | Review before any Chrome Web Store submission                 |
+| B9  | Whether an Editor can remove an automatic track by hand | Evidence         | Stage 2 item 8: the entries of the subtitle menu, only read   |
+| B10 | No list of the channel's 2,000+ videos                  | User             | Exports from Studio, or any list of their own                 |
 
-B1 or B2 **and** B3 are required before live removal work starts.
+B3 and B4 concerned the API and are closed with B1. Live removal by a program needs B2, B6, B7 and B9. Removal by a
+person needs B9 and the user's explicit approval, and is not supported by the extension yet.
 
 ## Permission review, 25 November 2026
 
@@ -104,7 +107,7 @@ Read again for Stage 2, on the pages linked above. Nothing has changed, and no p
 
 | Question                                             | What the official page says                                           | Consequence                                           |
 | ---------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------- |
-| Can Editor or Editor (Limited) use the API?          | Invited users can't access "YouTube APIs"                             | Owner consent (B1) is the only API route              |
+| Can Editor or Editor (Limited) use the API?          | Invited users can't access "YouTube APIs"                             | The API route is closed (B1)                          |
 | May a program read Studio?                           | Automated means need "YouTube's prior written permission"             | Stays off (B7)                                        |
 | May pages be scraped or undocumented APIs used?      | Developer Policies III.E.6 and III.D.7: no                            | Never built                                           |
 | What documents an automatic track?                   | `trackKind` `ASR`: "generated using automatic speech recognition"     | The only confirming evidence in the classifier        |
@@ -113,7 +116,7 @@ Read again for Stage 2, on the pages linked above. Nothing has changed, and no p
 | Can the API delete an automatic track?               | Not stated                                                            | B3 stands                                             |
 
 A person looking at a page they may open, and writing down what they see, is not automated access. This is an
-engineering reading, not legal advice. Screenshots and records of the channel still need the owner's agreement.
+engineering reading, not legal advice. Whoever makes a screenshot or record must be allowed to.
 
 Help says that for automatic captions one selects "Duplicate and edit". That describes an action and is not a
 documented marking, so it is not evidence of a track's kind.
@@ -125,19 +128,57 @@ documented marking, so it is not evidence of a track's kind.
   read-only methods. Until evidence (B6) and authorization exist it stays off; the extension reads
   the address bar only.
 
-## User decision, 25 November 2026
+## Permanent constraint, 25 November 2026
 
-- **B1:** channel-owner authorization for the official API has not been confirmed. The API stays unbuilt and
-  off until it is. Real deletion stays off.
+**Channel owner login is not possible.** Access is Editor and Editor (Limited) only. Nobody may be asked to sign in
+as the owner, for the owner's credentials, or for owner OAuth, and nothing may depend on or wait for it. The API
+adapter stays optional, unbuilt and inactive. This is not a reason to stop other work.
 
-## Recommended route
+Consequence, stated plainly: the API's `trackKind` was the only documented, machine-readable sign of an automatic
+track. Without it, `CONFIRMED_ASR` cannot be reached on the real channel today. Only reviewed Studio evidence and
+a rule change could alter that.
 
-1. **Owner-authorized official API (preferred).** The owner signs in. `trackKind === 'ASR'` gives
-   strong classification evidence and no DOM is involved.
-2. **Written permission for Studio automation.** Only if YouTube grants it.
-3. **Human-performed removal with audit support.** The extension tracks which videos remain and a
-   person deletes in Studio. Slow, but works with Editor access, subject to B7 for anything the
-   extension reads from Studio pages.
+## Options that need no owner login
 
-Alternative worth asking the owner about: whether the goal could be met another way, for example by
-uploading corrected manual captions.
+Read on 25 November 2026.
+
+| Option                                      | What the official page says                                                                                                                        | Use here                                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Export from Studio, Analytics Advanced mode | "Export current view"; "Downloaded reports are limited to 500 rows" ([Help](https://support.google.com/youtube/answer/9717005))                    | Work list import, if it holds video IDs. Which columns it has and which roles may export: not stated |
+| A person working in Studio                  | Steps to remove a language: Subtitles, Options, Delete ([Help](https://support.google.com/youtube/answer/2734705)). Undo and unpublish: not stated | Work list for looking. Removal support: not built                                                    |
+| Editor's rights over captions               | "Can edit everything"; "Can't delete channel or published content" ([Help](https://support.google.com/youtube/answer/9481328))                     | Whether captions are "published content" is not stated: B9                                           |
+| Turning automatic captions off in advance   | Not stated for ordinary videos ([Help](https://support.google.com/youtube/answer/6373554))                                                         | None                                                                                                 |
+| Public data with an API key, no sign-in     | "unauthorized requests only retrieve public data" ([docs](https://developers.google.com/youtube/v3/getting-started))                               | Could list public videos. **Not built**: the API is inactive                                         |
+| `contentDetails.caption` in that data       | "Indicates whether captions are available for the video." Whether automatic ones count: not stated                                                 | Cannot tell automatic from uploaded                                                                  |
+| YouTube's written permission (B2)           | Terms: automated means "with YouTube's prior written permission"                                                                                   | The only route to unattended work                                                                    |
+
+## Can Editor access inspect automatic captions? 26 November 2026
+
+**No page documents a label that tells a person, or a program, that a track is automatic.** Read: caption settings,
+adding captions, automatic captions, editing captions, transcript tips, Advanced mode, Analytics and Reporting
+dimensions, channel permissions.
+
+| Documented fact                                                                                                                                         | What it is worth                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| "For automatic captions, select Duplicate and edit" ([Help](https://support.google.com/youtube/answer/2734705))                                         | An action offered for automatic tracks. Worth looking for (item 8). Not a label  |
+| "Automatic captions will be in the video's default language only." ([Help](https://support.google.com/youtube/answer/2734796))                          | Can only cast doubt on a track in another language. Never shows one is automatic |
+| Reporting API dimensions name a caption's language and auto-translation ([docs](https://developers.google.com/youtube/reporting/v1/reports/dimensions)) | No dimension separates automatic from uploaded. The API is inactive here         |
+| Editor: "Can view all channel data", "Can edit everything" ([Help](https://support.google.com/youtube/answer/9481328))                                  | Looking is covered. Export and removing captions are not mentioned               |
+
+The classifier uses none of these.
+
+| Status with Editor access                  | What                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Works today, user-reported on real Studio  | Detecting the Studio page and route (Stage 1 A to F)                                                         |
+| Built, untested on real videos             | Work list, records, screenshot cleaner, page sanitizer, classification adapter (demo data only)              |
+| Blocked until evidence                     | Reliable marks of automatic and uploaded tracks; what an Editor's menu offers; whether removed tracks return |
+| Blocked until YouTube's written permission | Any program reading or acting in Studio; unattended work                                                     |
+| Not possible with this access              | The official API; `CONFIRMED_ASR` or `CONFIRMED_MANUAL` on the real channel as the rules stand               |
+
+## Route
+
+1. **Work list (built).** The user's own list; they open each page; the extension keeps their place, checks that
+   the right video is open, and records what they saw.
+2. **Evidence (Stage 2).** Which marks are reliable for automatic and for uploaded tracks, and what the menu offers.
+3. **Written permission (B2).** Only with it: a reader behind `liveStudioRead`, then anything unattended.
+4. **Removal by a person, with tracking.** Only after B9 and explicit approval. Not built.

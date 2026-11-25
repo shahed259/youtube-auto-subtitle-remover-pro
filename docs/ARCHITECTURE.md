@@ -13,6 +13,9 @@
                                      +------------------------------------------------+
 ```
 
+**Constraint:** owner login is not possible, permanently. Access is Editor and Editor (Limited). No component may
+need the owner, and the API adapter (4) is optional and inactive.
+
 ## Components
 
 | #   | Component                       | Location                                                          | Status                            |
@@ -20,7 +23,7 @@
 | 1   | Service worker                  | `src/background`                                                  | Phase 1 done                      |
 | 2   | Studio content script           | `src/content/studio`                                              | Address bar only; answer checked  |
 | 3   | Studio DOM adapter              | `src/core/studio` (contract only)                                 | No adapter; blocked by B6/B7      |
-| 4   | Official API adapter (optional) | `src/adapters/youtube-api`                                        | Blocked by B1                     |
+| 4   | Official API adapter (optional) | `src/adapters/youtube-api`                                        | Optional, inactive, not built     |
 | 5   | Video inventory engine          | `src/background/services.ts`                                      | Mock import done; live in Phase 2 |
 | 6   | ASR classification engine       | `src/core/classification`                                         | Phase 3 done                      |
 | 7   | Authorization and safety engine | `src/core/safety`                                                 | Phase 1: all gates, locked        |
@@ -81,6 +84,19 @@ can only make them stricter. Stored verdicts and `RULES_VERSION` are unchanged.
 - `getCaptionClassifier` is the only way to the adapter, and refuses a real channel. On demo data the pretend
   platform stands in for the official API.
 - `answerFromPage` is where a future page reader plugs in. Today all its answers are `UNKNOWN`.
+
+## Work list (real videos, by hand)
+
+```
+user's own list -> parse (user picks the column) -> workItems (IndexedDB, apart from demo data)
+user opens a page by hand or by one link -> Chrome reports its address -> note accepted only if the ID matches
+```
+
+- `core/worklist`: IDs, what a person saw, how they know. No title, name, permission or removal field exists.
+- A note is refused by the background unless that video is in front, so it cannot land on another video.
+- Links use the address section of a page the user had open. Without one there is no link.
+- States: to check, automatic by the person's account, mixed, protected, unclear. None is eligible for anything.
+- Nothing that runs jobs, removes, classifies or runs in the page may import it; a test checks.
 
 ## Queue (Phase 4)
 

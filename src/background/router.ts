@@ -20,7 +20,7 @@ function failureLevel(code: ErrorCode): LogLevel {
 }
 
 function createHandlers(services: Services): Handlers {
-  const { settings, inventory, logs, logger, jobs, queue } = services;
+  const { settings, inventory, logs, logger, jobs, queue, worklist } = services;
   let busy = false;
 
   /** These replace or depend on the stored channel, so only one may run at a time. */
@@ -39,6 +39,15 @@ function createHandlers(services: Services): Handlers {
     if (await jobs.hasLocks()) {
       throw new AppError('CHANNEL_LOCKED', 'Finish or cancel the current job first.');
     }
+  }
+
+  /** The video page in front, from Chrome's address alone. Anything else is a refusal. */
+  async function openVideo(): Promise<{ videoId: string; section: string | null }> {
+    const { address } = await services.readStudioConnection();
+    if (!address?.videoId) {
+      throw new AppError('STUDIO_UNAVAILABLE', 'Open the video in YouTube Studio first.');
+    }
+    return { videoId: address.videoId, section: address.section };
   }
 
   return {
@@ -97,6 +106,43 @@ function createHandlers(services: Services): Handlers {
     'jobs.forget': async ({ jobId }) => {
       await queue.forget(jobId);
       return { count: 1 };
+    },
+    'worklist.add': async ({ videoIds }) => {
+      const result = await worklist.add(videoIds, new Date().toISOString());
+      await logger.log('info', 'worklist.added', { ...result });
+      return result;
+    },
+    'worklist.addOpenVideo': async () =>
+      worklist.add([(await openVideo()).videoId], new Date().toISOString()),
+    'worklist.restore': async ({ items }) => {
+      const result = await worklist.restore(items);
+      await logger.log('info', 'worklist.restored', { ...result });
+      return result;
+    },
+    'worklist.review': async ({ type: _type, videoId, ...found }) => {
+      // A note about one video while another is in front would be worse than no note.
+      if ((await openVideo()).videoId !== videoId) {
+        throw new AppError('INVALID_STATE', 'Another video is open in YouTube Studio.');
+      }
+      await worklist.review(videoId, { ...found, checkedAt: new Date().toISOString() });
+      return { count: 1 };
+    },
+    'worklist.undo': async ({ videoId }) => {
+      await worklist.review(videoId, null);
+      return { count: 1 };
+    },
+    'worklist.remove': async ({ videoId }) => ({ count: await worklist.remove(videoId) }),
+    'worklist.clear': async () => {
+      const count = await worklist.clear();
+      await logger.log('warn', 'worklist.cleared', { videos: count });
+      return { count };
+    },
+    'worklist.useOpenPage': async () => {
+      const { section } = await openVideo();
+      if (!section) {
+        throw new AppError('STUDIO_UNAVAILABLE', 'Open the Subtitles page of the video first.');
+      }
+      return settings.update({ videoSection: section });
     },
     'data.erase': () =>
       exclusive(async () => {

@@ -4,14 +4,14 @@ What to collect from your own YouTube Studio account before any real integration
 then every Studio check in the extension shows **NOT VERIFIED**.
 
 **Start with a written record and a cleaned screenshot** ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md), Stage 2). They
-need no saved page. "Sanitized file" below means page structure, which is **on hold** until you and the owner
+need no saved page. "Sanitized file" below means page structure, which is **on hold** until you
 decide on it.
 
 Collecting this does not change your channel. You only look, take screenshots and save pages by hand.
 
 ## Before you start
 
-- [ ] Get the channel owner's agreement to share these captures.
+- [ ] Make sure you are allowed to look at these pages and keep notes about them.
 - [ ] Use a computer, in Chrome, at 100% zoom.
 - [ ] Pick videos that are already **public** and not sensitive. Never use a private or unlisted one.
 - [ ] Work in a folder that is not synced (not OneDrive, Google Drive or Desktop backup).
@@ -124,13 +124,11 @@ committed by accident.
 
 ## Permission, which evidence cannot replace
 
-| Need                                                       | Who can give it |
-| ---------------------------------------------------------- | --------------- |
-| Permission to read Studio pages with a program (B7)        | YouTube         |
-| or: consent to use the official API as the channel (B1)    | Channel owner   |
-| Proof that an automatic track can be removed that way (B3) | Channel owner   |
+| Need                                                | Who can give it |
+| --------------------------------------------------- | --------------- |
+| Permission to read Studio pages with a program (B7) | YouTube         |
 
-An Editor role is neither: it gives no API access and does not permit automated use of Studio. See
+An Editor role gives no API access and does not permit automated use of Studio. Owner login is not possible. See
 [FEASIBILITY.md](FEASIBILITY.md).
 
 ## What happens next

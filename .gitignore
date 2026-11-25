@@ -60,6 +60,7 @@ studio-evidence_*
 studio-record_*
 studio-shot_*
 evidence-pilot*.json
+work-list_*
 diagnostics*.json
 studio-pilot/
 
@@ -70,6 +71,12 @@ studio-pilot/
 *.[hH][tT][mM]
 *.[hH][tT][mM][lL]
 !/sidepanel.html
+
+# Lists and exports: they can name real videos
+*.[cC][sS][vV]
+*.[tT][sS][vV]
+*.[xX][lL][sS]
+*.[xX][lL][sS][xX]
 
 # Pictures: any of them could be a screenshot. Only the extension's own icons are kept.
 *.[pP][nN][gG]

@@ -7,8 +7,9 @@ import { LoadDemoButton } from '@/sidepanel/components/DemoButton';
 import { JobCard } from '@/sidepanel/components/JobCard';
 import { StartAudit } from '@/sidepanel/components/StartAudit';
 import { StudioCard } from '@/sidepanel/components/StudioCard';
-import { Badge, Card } from '@/sidepanel/components/ui';
+import { Badge, Button, Card } from '@/sidepanel/components/ui';
 import { reads } from '@/sidepanel/data';
+import { formatCount, plural } from '@/sidepanel/format';
 import { useAppStore } from '@/sidepanel/store/app-store';
 
 export function Overview() {
@@ -18,9 +19,26 @@ export function Overview() {
   return (
     <div className="flex flex-col gap-3 p-3.5">
       {channel ? <ChannelOverview channel={channel} /> : channels && <NoChannel />}
+      <WorkListCard />
       <StudioCard />
       <SafetyCard />
     </div>
+  );
+}
+
+function WorkListCard() {
+  const items = useLiveQuery(() => reads.worklist.list().catch(() => []));
+  const setView = useAppStore((s) => s.setView);
+  const left = items?.filter((item) => item.review === null).length ?? 0;
+  return (
+    <Card title="Work list: real videos, checked by you">
+      <p className="mb-3 text-ink-mute">
+        {items && items.length > 0
+          ? `${plural(items.length - left, 'video')} checked, ${formatCount(left)} to go. Nothing is removed.`
+          : 'Bring your own list of videos, open each one in Studio and note what you see. The page is not read.'}
+      </p>
+      <Button onClick={() => setView('worklist')}>Open work list</Button>
+    </Card>
   );
 }
 

@@ -80,7 +80,7 @@ async function tickAll(panel: Page, name: string) {
 }
 
 async function agree(panel: Page) {
-  for (const text of [/owner agreed/, /public videos only/, /I only looked/]) {
+  for (const text of [/I am allowed/, /public videos only/, /I only looked/]) {
     await panel.getByRole('checkbox', { name: text }).check();
   }
 }
@@ -231,7 +231,7 @@ test('a record needs agreement, private words, a fitting answer and a review', a
   await expect(panel.getByText(/classified as UNKNOWN\. What a person saw/)).toBeVisible();
   await expect(panel.getByText('CONFIRMED_ASR')).toHaveCount(0);
   await expect(panel.getByRole('group', { name: 'Subtitle row 1' })).toHaveCount(0);
-  await expect(panel.getByRole('checkbox', { name: /owner agreed/ })).not.toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: /I am allowed/ })).not.toBeChecked();
 
   // Nothing was stored: after leaving, the saved file brings it back, and only if unchanged.
   await panel.reload();

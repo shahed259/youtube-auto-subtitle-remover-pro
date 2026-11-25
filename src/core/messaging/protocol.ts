@@ -3,9 +3,19 @@ import { ErrorCodeSchema } from '@/core/domain/errors';
 import { SettingsPatchSchema, SettingsSchema } from '@/core/domain/models';
 import { ApprovedPlanSchema, JobScopeSchema, JobSchema } from '@/core/queue/models';
 import { StudioContextSchema } from '@/core/domain/studio-context';
+import { LIVE_VIDEO_ID } from '@/core/domain/ids';
+import { BasisSchema } from '@/core/evidence/observation';
 import { StudioConnectionSchema } from '@/core/studio/connection';
+import {
+  FindingSchema,
+  LanguageCodeSchema,
+  MAX_LANGUAGES,
+  MAX_WORK_ITEMS,
+  WorkItemSchema,
+} from '@/core/worklist/models';
 
 const jobId = z.uuid();
+const videoId = z.string().regex(LIVE_VIDEO_ID);
 
 /** Commands the side panel may send to the service worker. There is no removal command. */
 export const CommandSchema = z.discriminatedUnion('type', [
@@ -48,6 +58,28 @@ export const CommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('jobs.acknowledge'), jobId }),
   /** Deletes local history only. */
   z.strictObject({ type: z.literal('jobs.forget'), jobId }),
+  /** The user's notes about real videos. None of these reads or changes anything on YouTube. */
+  z.strictObject({
+    type: z.literal('worklist.add'),
+    videoIds: z.array(videoId).min(1).max(MAX_WORK_ITEMS),
+  }),
+  z.strictObject({ type: z.literal('worklist.addOpenVideo') }),
+  z.strictObject({
+    type: z.literal('worklist.restore'),
+    items: z.array(WorkItemSchema).max(MAX_WORK_ITEMS),
+  }),
+  z.strictObject({
+    type: z.literal('worklist.review'),
+    videoId,
+    finding: FindingSchema,
+    basis: BasisSchema,
+    languages: z.array(LanguageCodeSchema).max(MAX_LANGUAGES),
+  }),
+  z.strictObject({ type: z.literal('worklist.undo'), videoId }),
+  z.strictObject({ type: z.literal('worklist.remove'), videoId }),
+  z.strictObject({ type: z.literal('worklist.clear') }),
+  /** Remembers which page of a video the user works on, from the page in front. */
+  z.strictObject({ type: z.literal('worklist.useOpenPage') }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 export type CommandType = Command['type'];
@@ -71,6 +103,10 @@ const SafetyVerdictSchema = z.strictObject({
   ),
 });
 
+const AddedSchema = z.strictObject({
+  added: z.int().nonnegative(),
+  already: z.int().nonnegative(),
+});
 const CountSchema = z.strictObject({ count: z.int().nonnegative() });
 
 export const ResultSchemas = {
@@ -98,6 +134,14 @@ export const ResultSchemas = {
   'jobs.reconcile': JobSchema,
   'jobs.acknowledge': JobSchema,
   'jobs.forget': CountSchema,
+  'worklist.add': AddedSchema,
+  'worklist.addOpenVideo': AddedSchema,
+  'worklist.restore': AddedSchema,
+  'worklist.review': CountSchema,
+  'worklist.undo': CountSchema,
+  'worklist.remove': CountSchema,
+  'worklist.clear': CountSchema,
+  'worklist.useOpenPage': SettingsSchema,
 } as const satisfies Record<CommandType, z.ZodType>;
 export type CommandResult<T extends CommandType> = z.infer<(typeof ResultSchemas)[T]>;
 

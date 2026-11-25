@@ -1,0 +1,236 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, test, type Extension } from './fixtures';
+import { button, download, nav, openDiagnostics } from './helpers';
+
+/** Invented IDs and blank stand-in pages: shows the tool, and nothing about YouTube. */
+// The panel is a tab here, and Chrome slows down tabs that are not in front. A side panel always shows.
+const SLOW = 180_000;
+const ID = (n: number) => `made-up${String(n).padStart(4, '0')}`;
+const HTML = '<!doctype html><html><head></head><body>stand-in</body></html>';
+
+async function standIn(ext: Extension): Promise<Page> {
+  await ext.context.route('https://studio.youtube.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: HTML }),
+  );
+  const studio = await ext.context.newPage();
+  await studio.bringToFront();
+  return studio;
+}
+const open = (studio: Page, n: number) =>
+  studio.goto(`https://studio.youtube.com/video/${ID(n)}/made-up-page`);
+const openList = async (panel: Page) => {
+  await nav(panel, 'Overview');
+  await button(panel, 'Open work list').click();
+};
+const listFile = (text: string) => ({
+  name: 'list.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(text),
+});
+const choose = (panel: Page, text: string) =>
+  panel.getByLabel('List (.csv, .txt)').setInputFiles(listFile(text));
+
+const compare = (panel: Page) =>
+  panel.getByRole('checkbox', { name: /I compared made-up/ }).check();
+
+async function note(panel: Page, finding: string, basis: string) {
+  await panel.getByRole('radio', { name: finding, exact: true }).check();
+  await panel.getByLabel('How do you know?').selectOption({ label: basis });
+  await button(panel, 'Save and next').click();
+}
+
+test('a list is added, worked through by hand, saved and put back', async ({ ext }) => {
+  test.setTimeout(SLOW);
+  const { panel } = ext;
+  await openList(panel);
+  const header = 'Thing,Words,Number';
+  await choose(
+    panel,
+    [header, `${ID(1)},programming,5`, `${ID(2)},x,6`, `${ID(1)},y,7`, 'Total,,18'].join('\n'),
+  );
+  // Two columns could be it, so neither is taken before the user says which.
+  await expect(panel.getByText('Choose the column that holds your videos.')).toBeVisible();
+  await expect(button(panel, /^Add \d/)).toHaveCount(0);
+  await expect(panel.getByRole('radio', { name: /^Number/ })).toBeDisabled();
+  await panel.getByRole('radio', { name: /^Thing/ }).check();
+  await expect(
+    panel.getByText('2 videos found, 1 repeated, 0 already on the list, 2 other cells left out.'),
+  ).toBeVisible();
+  await expect(button(panel, 'Add 2 videos')).toBeDisabled();
+  await compare(panel);
+  await button(panel, 'Add 2 videos').click();
+  await expect(panel.getByText('0 of 2 videos checked')).toBeVisible();
+
+  // No link is offered before the user has shown which kind of page to open.
+  await expect(panel.getByRole('link', { name: 'Open in Studio' })).toHaveCount(0);
+  const studio = await standIn(ext);
+  await open(studio, 2);
+  await expect(panel.getByText('Video 2 of 2')).toBeVisible();
+  await button(panel, 'Use the page in front').click();
+  await expect(panel.getByRole('link', { name: 'Open in Studio' })).toHaveAttribute(
+    'href',
+    `https://studio.youtube.com/video/${ID(2)}/made-up-page`,
+  );
+  await expect(panel.getByText('This video is open in Studio.')).toBeVisible();
+  await panel.getByRole('radio', { name: 'Automatic only', exact: true }).check();
+  await panel
+    .getByLabel('How do you know?')
+    .selectOption({ label: 'I or a colleague uploaded them' });
+  await expect(panel.getByText('How you know does not fit what you found.')).toBeVisible();
+  await expect(button(panel, 'Save and next')).toBeDisabled();
+  await panel.getByLabel(/^Languages of automatic/).fill('en, bn');
+  await note(panel, 'Automatic only', 'Nobody ever uploaded any');
+  await expect(panel.getByText('1 of 2 videos checked')).toBeVisible();
+
+  // The next one is not the one in front, so nothing can be noted about it.
+  await expect(panel.getByText('Video 1 of 2')).toBeVisible();
+  await expect(panel.getByText('Another video is open in Studio, so nothing can be')).toBeVisible();
+  await expect(button(panel, 'Save and next')).toBeDisabled();
+  await button(panel, 'Show the open video').click();
+  await expect(panel.getByText('Video 2 of 2')).toBeVisible();
+  await button(panel, 'Skip for now').click();
+  await open(studio, 1);
+  await note(panel, 'Both automatic and uploaded', 'Someone in charge told me');
+  await expect(panel.getByText('2 of 2 videos checked')).toBeVisible();
+
+  // The page was never touched.
+  expect(await studio.evaluate(() => document.documentElement.outerHTML)).toBe(
+    HTML.replace('<!doctype html>', ''),
+  );
+
+  await button(panel, 'Save as CSV').click();
+  await expect(button(panel, 'Save file')).toBeDisabled();
+  await panel.getByRole('checkbox', { name: /names my videos/ }).check();
+  const csv = await download(panel, 'Save file');
+  expect(csv.name).toMatch(/^work-list_\d{4}-\d\d-\d\d\.csv$/);
+  expect(csv.text).toContain(`${ID(2)},candidate,automatic-only,never-uploaded,en bn,`);
+  expect(csv.text.match(/,UNKNOWN,false/g)).toHaveLength(2);
+  await button(panel, 'Save backup').click();
+  await panel.getByRole('checkbox', { name: /names my videos/ }).check();
+  const backup = await download(panel, 'Save file');
+
+  await button(panel, 'Empty the list').click();
+  await button(panel, 'Delete 2 notes').click();
+  await expect(panel.getByText('The list is empty. YouTube is unchanged.')).toBeVisible();
+  const restore = panel.getByLabel('Backup (.json)');
+  const json = (text: string) => ({
+    name: 'b.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(text),
+  });
+  await restore.setInputFiles(json(backup.text.replace('"live"', '"mock"')));
+  await expect(panel.getByText('This is not an undamaged work list backup.')).toBeVisible();
+  await restore.setInputFiles(json(backup.text));
+  await expect(panel.getByText('2 of 2 videos checked')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});
+
+test('opening a page is always one click on one link, and notes unlock nothing', async ({
+  ext,
+}) => {
+  test.setTimeout(SLOW);
+  const { panel } = ext;
+  const studio = await standIn(ext);
+  await open(studio, 1);
+  await openList(panel);
+  await expect(panel.getByText('The video open in Studio is not on the list')).toBeVisible();
+  await button(panel, 'Add it').click();
+  await panel.getByText('Add videos', { exact: true }).click();
+  await choose(panel, [ID(1), ID(2), ID(3)].join('\n'));
+  await expect(panel.getByText(/3 videos found, 0 repeated, 1 already on the list/)).toBeVisible();
+  await compare(panel);
+  await button(panel, 'Add 2 videos').click();
+  await expect(panel.getByText('0 of 3 videos checked')).toBeVisible();
+  await button(panel, 'Use the page in front').click();
+  await note(panel, 'Automatic only', 'Nobody ever uploaded any');
+
+  // Saving moves the list on, and opens nothing by itself.
+  await expect(panel.getByText('Video 2 of 3')).toBeVisible();
+  const before = ext.context.pages().length;
+  const [opened] = await Promise.all([
+    ext.context.waitForEvent('page'),
+    panel.getByRole('link', { name: 'Open in Studio' }).click(),
+  ]);
+  await opened.waitForLoadState();
+  expect(opened.url()).toBe(`https://studio.youtube.com/video/${ID(2)}/made-up-page`);
+  expect(await opened.evaluate(() => window.opener === null)).toBe(true);
+  expect(ext.context.pages()).toHaveLength(before + 1);
+  await expect(panel.getByText('This video is open in Studio.')).toBeVisible();
+
+  await openDiagnostics(panel);
+  await expect(panel.getByText('NOT VERIFIED', { exact: true })).toHaveCount(7);
+  await expect(panel.getByText('Switched off in this build.')).toBeVisible();
+  await nav(panel, 'Overview');
+  await expect(panel.getByText('Removal locked')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});
+
+test('an export without video IDs is refused, and says what it holds', async ({ ext }) => {
+  const { panel } = ext;
+  await openList(panel);
+  await choose(panel, ['Video ID,Views', 'Some title,5', 'Other title,6,7'].join('\n'));
+  await expect(panel.getByText('3 rows, 3 columns')).toBeVisible();
+  await expect(panel.getByText('Video ID', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/No column holds video IDs or links/)).toBeVisible();
+  await expect(panel.getByText(/1 row with another number of cells/)).toBeVisible();
+  await expect(button(panel, /^Add \d/)).toHaveCount(0);
+  expect(ext.problems).toEqual([]);
+});
+
+test('progress survives closing the browser', async ({ ext, restartBrowser }) => {
+  test.setTimeout(SLOW);
+  const studio = await standIn(ext);
+  await open(studio, 1);
+  await openList(ext.panel);
+  await button(ext.panel, 'Add it').click();
+  await note(ext.panel, 'No subtitles', 'I am not sure');
+  await expect(ext.panel.getByText('1 of 1 video checked')).toBeVisible();
+
+  const { panel } = await restartBrowser();
+  await openList(panel);
+  await expect(panel.getByText('1 of 1 video checked')).toBeVisible();
+  await button(panel, 'Save numbers only').click();
+  await panel.getByRole('checkbox', { name: /names no video/ }).check();
+  const { name, text } = await download(panel, 'Save numbers');
+  expect(name).toBe('work-list_pilot.json');
+  expect(text).not.toContain('made-up');
+  expect(JSON.parse(text)).toMatchObject({ listed: 1, noted: 1, classifiedAs: 'UNKNOWN' });
+});
+
+test('2,500 real videos stay quick, and the screen fits the panel', async ({ ext }) => {
+  const { panel } = ext;
+  await openList(panel);
+  await choose(panel, Array.from({ length: 500 }, (_, i) => ID(i)).join('\n'));
+  await expect(panel.getByText(/Exactly 500: Studio reports end there/)).toBeVisible();
+  await choose(panel, Array.from({ length: 2_500 }, (_, i) => ID(i)).join('\n'));
+  await compare(panel);
+  await button(panel, 'Add 2,500 videos').click();
+  await expect(panel.getByText('0 of 2,500 videos checked')).toBeVisible();
+  await expect(panel.getByText('Video 1 of 2,500')).toBeVisible();
+  const rows = panel.getByRole('region', { name: 'Work list videos' }).getByRole('listitem');
+  expect(await rows.count()).toBeLessThan(40);
+  await panel.getByLabel('Show').selectOption('candidate');
+  await expect(panel.getByText('0 videos', { exact: true })).toBeVisible();
+  await panel.getByLabel('Show').selectOption('all');
+  await panel.getByText('Add videos', { exact: true }).click();
+
+  for (const width of [280, 360]) {
+    await panel.setViewportSize({ width, height: 1_900 });
+    const overflow = await panel.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+    await panel.screenshot({ path: `test-results/shots/worklist-${width}.png` });
+  }
+  const { violations } = await new AxeBuilder({ page: panel }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html ?? ''}`)).toEqual([]);
+
+  // Erasing demo data leaves the notes alone.
+  await openDiagnostics(panel, 'Stored data');
+  await button(panel, 'Erase local data').click();
+  await button(panel, 'Confirm erase').click();
+  await openList(panel);
+  await expect(panel.getByText('0 of 2,500 videos checked')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});

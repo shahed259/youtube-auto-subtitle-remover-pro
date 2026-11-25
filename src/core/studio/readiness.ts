@@ -19,7 +19,7 @@ import {
 
 /** Evidence that reading Studio pages is permitted, recorded by code review. */
 export interface ReadAuthorization {
-  basis: 'youtube-written-permission' | 'channel-owner-api-consent';
+  basis: 'youtube-written-permission';
   recordedOn: string;
 }
 

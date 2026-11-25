@@ -48,7 +48,7 @@ export type IdentityAnswers = z.infer<typeof IdentityAnswersSchema>;
 export const RoleSchema = z.enum(['editor', 'editor-limited', 'other']);
 
 export const ObservationSchema = z.strictObject({
-  schema: z.literal(1),
+  schema: z.literal(2),
   kind: z.literal('studio-observation'),
   status: z.literal('USER-REPORTED, NOT VERIFIED'),
   item: CollectItemSchema,
@@ -64,14 +64,28 @@ export const ObservationSchema = z.strictObject({
   /** SHA-256 of the cleaned picture, so a reviewer can tell which one belongs to this. */
   picture: DigestSchema.nullable(),
   confirmed: z.strictObject({
-    ownerAgreed: z.literal(true),
+    permitted: z.literal(true),
     publicOnly: z.literal(true),
     nothingChanged: z.literal(true),
   }),
   digest: DigestSchema,
 });
-export type Observation = z.infer<typeof ObservationSchema>;
-export type ObservationDraft = Omit<Observation, 'schema' | 'kind' | 'status' | 'digest'>;
+/** Records made by 0.7.0 stay readable. They are never made any more. */
+const FirstObservationSchema = ObservationSchema.extend({
+  schema: z.literal(1),
+  confirmed: z.strictObject({
+    ownerAgreed: z.literal(true),
+    publicOnly: z.literal(true),
+    nothingChanged: z.literal(true),
+  }),
+});
+export type Observation =
+  z.infer<typeof ObservationSchema> | z.infer<typeof FirstObservationSchema>;
+export type ObservationDraft = Omit<
+  z.infer<typeof ObservationSchema>,
+  'schema' | 'kind' | 'status' | 'digest'
+>;
+type Described = Omit<ObservationDraft, 'confirmed'>;
 
 export const MAX_RECORD_BYTES = 50_000;
 
@@ -84,7 +98,7 @@ function wordingProblem(text: string, banned: Banned): string | null {
   return null;
 }
 
-function fitProblem(draft: ObservationDraft): string | null {
+function fitProblem(draft: Described): string | null {
   const { item, tracks, identity, pageWording, picture } = draft;
   const only = (kind: KnownKind) => tracks.length > 0 && tracks.every((t) => t.kind === kind);
   const tags = (kind: KnownKind) =>
@@ -110,6 +124,10 @@ function fitProblem(draft: ObservationDraft): string | null {
       return pageWording !== '' || picture !== null || tracks.some((t) => t.wording !== '')
         ? null
         : 'Write the wording that says it is processing, or add a cleaned screenshot.';
+    case 'caption-actions':
+      return tracks.some((t) => t.kind === 'automatic') && tracks.every((t) => t.wording !== '')
+        ? null
+        : 'Add the automatic track, and write the menu entries for every row.';
     case 'channel-identity':
       if (tracks.length > 0) return 'Subtitle rows do not belong to the channel.';
       return identity ? null : 'Answer the questions about the channel.';
@@ -117,7 +135,7 @@ function fitProblem(draft: ObservationDraft): string | null {
 }
 
 /** Every reason a record may not be made. Empty means it says one thing, and nothing private. */
-export function draftProblems(draft: ObservationDraft, banned: Banned = []): string[] {
+export function draftProblems(draft: Described, banned: Banned = []): string[] {
   const problems = new Set<string>();
   if (!languageCode.safeParse(draft.uiLanguage).success) {
     problems.add('Use a language code for Studio, for example en or bn.');
@@ -159,7 +177,7 @@ export async function createObservation(
   const [problem] = draftProblems(draft, banned);
   if (problem) throw new EvidenceError(problem);
   const content = {
-    schema: 1,
+    schema: 2,
     kind: 'studio-observation',
     status: 'USER-REPORTED, NOT VERIFIED',
     ...draft,
@@ -177,7 +195,7 @@ export async function readObservation(text: string): Promise<Observation> {
   } catch {
     throw refuse();
   }
-  const parsed = ObservationSchema.safeParse(raw);
+  const parsed = z.union([ObservationSchema, FirstObservationSchema]).safeParse(raw);
   if (!parsed.success) throw refuse();
   const [problem] = draftProblems(parsed.data);
   if (problem) throw new EvidenceError(problem);

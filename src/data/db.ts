@@ -10,6 +10,7 @@ import {
   type JobItem,
   type Operation,
 } from '@/core/queue/models';
+import type { WorkItem } from '@/core/worklist/models';
 
 export type SettingsRow = Settings & { key: 'app' };
 
@@ -32,6 +33,7 @@ export class AppDatabase extends Dexie {
   checkpoints!: Table<Checkpoint, [string, number]>;
   operations!: Table<Operation, number>;
   simRemovals!: Table<SimRemoval, [string, string]>;
+  workItems!: Table<WorkItem, string>;
 
   constructor(name = 'auto-subtitle-remover') {
     super(name);
@@ -101,6 +103,9 @@ export class AppDatabase extends Dexie {
           await tx.table<Video>('videos').update(key, { auditError });
         }
       });
+
+    // Real videos a person looks at by hand. Nothing that runs jobs reads this.
+    this.version(4).stores({ workItems: 'videoId, [addedAt+videoId]' });
 
     // Dexie opens a newer database without complaint. Old rules must never write over newer data.
     this.on('ready', () => {

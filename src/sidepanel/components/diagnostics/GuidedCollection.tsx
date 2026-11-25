@@ -37,7 +37,7 @@ const BASIS: Record<Basis, string> = {
   'not-sure': 'I am not sure',
   'never-uploaded': 'Nobody ever uploaded any',
   uploaded: 'I or a colleague uploaded it',
-  told: 'The owner told me',
+  told: 'Someone in charge told me',
   'studio-wording': 'Only because Studio says so',
 };
 const ROLE = { editor: 'Editor', 'editor-limited': 'Editor (Limited)', other: 'Other' } as const;
@@ -54,11 +54,11 @@ const NO_ANSWERS: IdentityAnswers = {
   menuShowsChannel: 'not-sure',
 };
 const AGREED = {
-  ownerAgreed: 'The channel owner agreed to this.',
+  permitted: 'I am allowed to look at these pages and write down what I see.',
   publicOnly: 'I use public videos only, none that is private or unlisted.',
   nothingChanged: 'I only looked. I changed nothing in Studio.',
 } as const;
-const NOT_AGREED = { ownerAgreed: false, publicOnly: false, nothingChanged: false };
+const NOT_AGREED = { permitted: false, publicOnly: false, nothingChanged: false };
 const NEW_TRACK: ReportedTrack = { language: '', kind: 'unknown', basis: 'not-sure', wording: '' };
 const MAX_ROWS = 12;
 
@@ -100,7 +100,7 @@ export function GuidedCollection({ own, settled }: { own: PrivateWords; settled:
       pageWording: tidy(pageWording),
       identity: aboutChannel ? answers : null,
       picture,
-      confirmed: { ownerAgreed: true, publicOnly: true, nothingChanged: true },
+      confirmed: { permitted: true, publicOnly: true, nothingChanged: true },
     }),
     [
       item,
@@ -116,7 +116,7 @@ export function GuidedCollection({ own, settled }: { own: PrivateWords; settled:
     ],
   );
   const problems = useMemo(() => draftProblems(draft, own.words), [draft, own]);
-  const ticked = agreed.ownerAgreed && agreed.publicOnly && agreed.nothingChanged;
+  const ticked = agreed.permitted && agreed.publicOnly && agreed.nothingChanged;
   const allowed = ticked && settled && problems.length === 0 && own.words.length > 0;
   // Belongs to exactly this draft: anything changed since needs a new review.
   const record = allowed && made?.of === draft ? made.record : null;

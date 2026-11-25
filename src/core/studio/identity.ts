@@ -4,7 +4,7 @@ import { LIVE_CHANNEL_ID } from '@/core/domain/ids';
  * Ways a channel's identity could be seen. An address only names a channel; it does not show that
  * the signed-in account may use it, so it is a hint and never counts.
  */
-export type IdentitySignalKind = 'address' | 'page-identifier' | 'account-menu' | 'owner-api';
+export type IdentitySignalKind = 'address' | 'page-identifier' | 'account-menu';
 
 export interface IdentitySignal {
   kind: IdentitySignalKind;

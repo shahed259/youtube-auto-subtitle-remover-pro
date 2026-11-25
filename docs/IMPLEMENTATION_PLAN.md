@@ -1,5 +1,7 @@
 # Implementation plan
 
+**Permanent constraint:** owner login is not possible. No phase asks for it, depends on it or waits for it.
+
 Every phase also requires: `npm run verify` passes, safety rules in `CLAUDE.md` hold, and
 `docs/PROGRESS.md` records actual results.
 
@@ -42,7 +44,10 @@ What to capture and how to clean it: [STUDIO_EVIDENCE.md](STUDIO_EVIDENCE.md). P
 - [x] Stage 2 guided collection built: records, screenshot cleaner, review before every file
 - [x] Classification adapter built (`CONFIRMED_ASR`, `CONFIRMED_MANUAL`, `UNKNOWN`, `NO_CAPTIONS`), demo data only
 - [ ] Stage 2: first real example recorded by the user
-- [ ] Decision on page structure (Stage 2b), made by the user and the owner
+- [ ] Decision on page structure (Stage 2b), made by the user
+- [x] Work list for real videos built (0.8.0): import, by-hand notes, backup, 10,000 videos
+- [ ] Work list used on real videos, reported by the user
+- [ ] Entries of the subtitle menu recorded (item 8, B9)
 
 Then: adapter behind `liveStudioRead`, registered only in `src/adapters/registry.ts`. Because Studio
 evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a reviewed
@@ -76,8 +81,8 @@ evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a
 
 Mock removal may be built any time after Phase 4. **Live entry, all required:**
 
-1. B1 (owner OAuth) or B2 (written permission) cleared, with evidence recorded
-2. B3 proven by one owner-approved trial
+1. B2 and B7 (YouTube's written permission) cleared, with evidence recorded
+2. B6 and B9 cleared by reviewed evidence; one supervised trial on one video that the user explicitly approves
 3. Safety tests from Phases 3 and 4 pass
 4. The user explicitly approves live work in writing
 
@@ -91,6 +96,10 @@ Mock, done 25 November 2026:
 - [x] Any change to another track stops the job
 
 Live: nothing started.
+
+**Removal by a person, with tracking** (not built). Needs B9, the user's explicit approval, and a design that: shows
+one video at a time, refuses mixed and unclear ones, asks for a fresh look first, records only what the person did,
+never calls it verified without a second look, and looks again days later (B5).
 
 ## Phase 6: Dashboard
 

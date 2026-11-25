@@ -11,6 +11,7 @@ import type { AppDatabase } from '@/data/db';
 import { JobStore } from '@/data/job-store';
 import { MaintenanceRepository } from '@/data/maintenance';
 import { StoredSimState } from '@/data/sim-state';
+import { WorklistRepository } from '@/data/worklist-repository';
 import { InventoryRepository, LogRepository, SettingsRepository } from '@/data/repositories';
 import { createAuditHandler } from './queue/audit-handler';
 import { createSimulationHandler } from './queue/simulation-handler';
@@ -39,6 +40,7 @@ export interface Services extends ServiceDeps {
   jobs: JobStore;
   queue: QueueEngine;
   maintenance: MaintenanceRepository;
+  worklist: WorklistRepository;
 }
 
 /** The current safety verdict. Nothing in this build can establish any of these facts, so they stay false. */
@@ -78,7 +80,8 @@ export function createServices(db: AppDatabase, deps: ServiceDeps): Services {
     keepAwake: deps.keepAwake,
   });
   const maintenance = new MaintenanceRepository(db);
-  return { ...deps, settings, logs, logger, jobs, queue, inventory, maintenance };
+  const worklist = new WorklistRepository(db);
+  return { ...deps, settings, logs, logger, jobs, queue, inventory, maintenance, worklist };
 }
 
 export async function assertNotStopped(settings: SettingsRepository): Promise<void> {

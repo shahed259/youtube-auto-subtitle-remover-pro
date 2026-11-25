@@ -7,7 +7,7 @@ import { useAppStore } from '@/sidepanel/store/app-store';
 import { NO_STUDIO } from './helpers/services';
 
 const sendMessage = vi.fn();
-const settings = { mode: 'audit', emergencyStop: true, logLevel: 'info' };
+const settings = { mode: 'audit', emergencyStop: true, logLevel: 'info', videoSection: null };
 const released = {
   version: '1',
   settings: { ...settings, emergencyStop: false },

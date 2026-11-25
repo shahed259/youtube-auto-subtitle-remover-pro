@@ -5,7 +5,7 @@
 export interface FeatureFlags {
   /** Read subtitle information from YouTube Studio pages. Needs B6 and B7 cleared. */
   readonly liveStudioRead: boolean;
-  /** Use the official YouTube Data API. Needs B1 cleared (channel-owner authorization). */
+  /** Use the official YouTube Data API. Inactive: Editor access cannot use it (B1). */
   readonly youtubeApi: boolean;
 }
 

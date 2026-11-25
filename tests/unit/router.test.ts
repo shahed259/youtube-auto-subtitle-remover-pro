@@ -53,6 +53,14 @@ describe('router', () => {
       'jobs.reconcile',
       'jobs.acknowledge',
       'jobs.forget',
+      'worklist.add',
+      'worklist.addOpenVideo',
+      'worklist.restore',
+      'worklist.review',
+      'worklist.undo',
+      'worklist.remove',
+      'worklist.clear',
+      'worklist.useOpenPage',
     ]);
   });
 

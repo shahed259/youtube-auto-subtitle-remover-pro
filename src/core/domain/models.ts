@@ -91,6 +91,12 @@ export const SettingsSchema = z.strictObject({
   /** Latched: survives restarts until a person releases it. */
   emergencyStop: z.boolean().default(false),
   logLevel: LogLevelSchema.default('info'),
+  /** Section of a Studio video address, taken from a page the user had open. Never assumed. */
+  videoSection: z
+    .string()
+    .regex(/^[a-z-]{1,40}$/)
+    .nullable()
+    .default(null),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

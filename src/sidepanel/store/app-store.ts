@@ -6,7 +6,7 @@ import type { CheckProblem, StudioConnection } from '@/core/studio/connection';
 import { storeStopDirectly } from '@/sidepanel/data';
 
 export type View =
-  'overview' | 'videos' | 'review' | 'jobs' | 'reports' | 'settings' | 'diagnostics';
+  'overview' | 'worklist' | 'videos' | 'review' | 'jobs' | 'reports' | 'settings' | 'diagnostics';
 
 export interface Notice {
   tone: 'ok' | 'error';

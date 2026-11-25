@@ -251,6 +251,7 @@ describe('permissions and capabilities', () => {
     const all = capabilities(FEATURES);
     expect(all.filter((c) => c.status === 'Available').map((c) => c.label)).toEqual([
       'Detect a Studio page',
+      'Work list for real videos',
     ]);
     expect(all.find((c) => c.label === 'Remove real subtitles')?.status).toBe('Not built');
     for (const { why } of all) expect(why.length).toBeGreaterThan(30);
@@ -422,7 +423,7 @@ describe('channel identity', () => {
     ['another channel confirmed', proof, { ...confirmed, channelId: OTHER }, 'v1'],
     ['a confirmation from an earlier view', proof, { ...confirmed, viewId: 'v0' }, 'v1'],
     ['signals from an earlier view', proof, { ...confirmed, viewId: 'v2' }, 'v2'],
-    ['signals that disagree', [...proof, signal('owner-api', OTHER)], confirmed, 'v1'],
+    ['signals that disagree', [...proof, signal('account-menu', OTHER)], confirmed, 'v1'],
     ['an address that disagrees', [...proof, signal('address', OTHER)], confirmed, 'v1'],
     [
       'an invalid channel ID',

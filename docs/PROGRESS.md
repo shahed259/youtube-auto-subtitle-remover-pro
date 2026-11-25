@@ -11,6 +11,39 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Work without owner login, version 0.8.0
+
+25 and 26 November 2026. **Permanent constraint recorded: owner login is not possible.** Every question, requirement and
+next step that mentioned it is gone from the panel and the plans; a test keeps it out of what ships.
+
+- **Work list for real videos.** Import of the user's own list (CSV, text, links; they pick the column), up to
+  10,000 videos. They open each page; a note is accepted only while that video is in front. Progress, filters, skip,
+  take back, CSV, backup and restore. It is a notebook: jobs, removal and classification cannot reach it.
+- The import assumes no heading: every column is described, none is chosen when there are several, repeated and
+  already listed videos and uneven rows are counted, and the user compares one ID first. Help does not say that an
+  export holds video IDs; the panel no longer suggests it.
+- Numbers-only report for the 10-video pilot.
+- Read again: no page documents a label that tells an automatic track ([FEASIBILITY.md](FEASIBILITY.md)).
+- Eighth evidence item: the entries of the subtitle menu, only read.
+- Records made by 0.7.0 can still be opened.
+- Database version 4 adds one table. Erasing demo data leaves the work list alone.
+- **Corrected:** the notes said removal by hand "works with Editor access". Help does not say so (now B9).
+- Official pages read for options that need no owner login ([FEASIBILITY.md](FEASIBILITY.md)).
+- Permissions, content script, flags, classification and removal are unchanged.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium (stand-in pages only):
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 694 passed, 0 failed, 32 files
+- Browser tests: 57 passed, 0 failed. Large-channel tests: 3 passed, 0 failed
+- Security audit and production build: pass, 10 files, identical to the tested build. `npm audit`: 0 vulnerabilities
+- Eleven rules were broken one at a time in a copy: ten were caught at once, the eleventh after its test was
+  strengthened
+- Found in the review before committing and fixed: an export (CSV, Excel) put inside the project was not ignored by
+  Git. None ever was there
+- **GitHub CI did not test 0.7.0** (run 45664632324): GitHub refused to start the jobs because of the account's
+  billing or spending limit. No step ran, so it says nothing about the code
+
 ## Stage 2: supervised evidence collection, version 0.7.0
 
 25 November 2026. **Nothing has been collected or reviewed, and no Studio page has been read.** Steps:

@@ -28,17 +28,22 @@ export function capabilities(flags: FeatureFlags): readonly Capability[] {
     {
       label: 'Use the official YouTube API',
       status: flags.youtubeApi ? 'Available' : 'Off',
-      why: 'YouTube does not give Editor or Editor (Limited) access to its APIs. The channel owner would have to sign in.',
+      why: 'Optional and inactive. Editor and Editor (Limited) cannot use it, and nothing here depends on it.',
+    },
+    {
+      label: 'Work list for real videos',
+      status: 'Available',
+      why: 'You open each video and write down what you see. Only the address is read.',
     },
     {
       label: 'Go through many videos by itself',
       status: 'Not built',
-      why: 'YouTube’s terms bar automated access without its written permission.',
+      why: 'YouTube’s terms bar automated access without its written permission. The work list is the alternative.',
     },
     {
       label: 'Remove real subtitles',
       status: 'Not built',
-      why: 'Needs owner or YouTube permission, one approved trial, and your explicit approval.',
+      why: 'Needs proof that your access can do it, YouTube’s written permission for a program, and your explicit approval.',
     },
   ];
 }

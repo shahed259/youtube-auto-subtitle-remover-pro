@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { digestOf } from '@/core/evidence/digest';
 import { CollectItemSchema, GUIDE, type CollectItem } from '@/core/evidence/guide';
 import {
   BasisSchema,
@@ -45,6 +46,7 @@ const ROWS: Record<CollectItem, ReportedTrack[]> = {
   'no-subtitles': [],
   processing: [{ ...automatic, wording: 'Not ready' }],
   'channel-identity': [],
+  'caption-actions': [{ ...automatic, wording: 'Made-up entry, Other entry' }],
 };
 
 const draft = (
@@ -60,14 +62,14 @@ const draft = (
   pageWording: '',
   identity: item === 'channel-identity' ? answers : null,
   picture: null,
-  confirmed: { ownerAgreed: true, publicOnly: true, nothingChanged: true },
+  confirmed: { permitted: true, publicOnly: true, nothingChanged: true },
   ...change,
 });
 const rows = (...tracks: ReportedTrack[]) => ({ tracks });
 
 describe('the guide', () => {
-  it('covers the seven things to identify, each with a place and something to look at', () => {
-    expect(CollectItemSchema.options).toHaveLength(7);
+  it('covers the eight things to identify, each with a place and something to look at', () => {
+    expect(CollectItemSchema.options).toHaveLength(8);
     for (const item of CollectItemSchema.options) {
       expect(ScenarioSchema.options).toContain(item);
       expect(GUIDE[item].look.length).toBeGreaterThan(0);
@@ -104,6 +106,8 @@ describe('a record', () => {
       ['both-same-language', rows(automatic, { ...manual, language: 'bn' })],
       ['no-subtitles', rows(automatic)],
       ['processing', rows({ ...automatic, wording: '' })],
+      ['caption-actions', rows({ ...manual, wording: 'Made-up entry' })],
+      ['caption-actions', rows({ ...automatic, wording: '' })],
       ['channel-identity', { identity: null }],
       ['channel-identity', rows(automatic)],
       ['automatic-only', { identity: answers }],
@@ -173,6 +177,25 @@ describe('a record', () => {
     ]);
   });
 
+  it('made by 0.7.0 can still be opened, and only if unchanged', async () => {
+    const { digest: _digest, ...now } = await createObservation(draft());
+    const first = {
+      ...now,
+      schema: 1,
+      confirmed: { ownerAgreed: true, publicOnly: true, nothingChanged: true },
+    };
+    const record = { ...first, digest: await digestOf(first) };
+    expect(await readObservation(JSON.stringify(record))).toEqual(record);
+    for (const changed of [
+      { ...record, schema: 2 },
+      { ...record, sample: 2 },
+      { ...record, confirmed: now.confirmed },
+    ]) {
+      await expect(readObservation(JSON.stringify(changed))).rejects.toThrow();
+    }
+    expect(now.schema).toBe(2);
+  });
+
   it('is refused when changed, incomplete, private, or something else entirely', async () => {
     const record = await createObservation(draft());
     const changed: unknown[] = [
@@ -180,7 +203,7 @@ describe('a record', () => {
       { ...record, sample: 2 },
       { ...record, status: 'VERIFIED' },
       { ...record, extra: 1 },
-      { ...record, confirmed: { ...record.confirmed, ownerAgreed: false } },
+      { ...record, confirmed: { ...record.confirmed, permitted: false } },
       { ...record, pageWording: 'someone@example.com' },
       { log: { entries: [] } },
       [],
@@ -330,6 +353,9 @@ describe('git', () => {
       'studio-shot_*',
       'evidence-pilot*.json',
       '*_files/',
+      'work-list_*',
+      '*.[cC][sS][vV]',
+      '*.[xX][lL][sS][xX]',
       '*.[hH][tT][mM][lL]',
       '*.[pP][nN][gG]',
       '*.[jJ][pP][gG]',

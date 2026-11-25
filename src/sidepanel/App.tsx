@@ -16,9 +16,11 @@ import { Reports } from './views/Reports';
 import { Review } from './views/Review';
 import { SettingsPanel } from './views/SettingsPanel';
 import { Videos } from './views/Videos';
+import { WorkList } from './views/WorkList';
 
 const VIEWS: Record<View, ComponentType> = {
   overview: Overview,
+  worklist: WorkList,
   videos: Videos,
   jobs: Jobs,
   review: Review,

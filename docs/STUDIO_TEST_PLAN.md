@@ -18,13 +18,12 @@ Stop, close Studio and report what happened if:
 Never click Delete, Publish, Unpublish, Save or Edit in Studio. Never copy cookies, codes, passwords or
 anything from developer tools.
 
-## Stage 0: Agreement (no software)
+## Stage 0: Before starting (no software)
 
-1. Ask the channel owner to agree to the test and to sharing cleaned captures.
+1. Make sure you are allowed to look at these pages and to keep notes about them. Your Editor role is enough to look.
 2. Write down your exact role: Editor or Editor (Limited).
-3. Start the permission request (stage 5) now. It is likely to take longest, and is not a coding task.
 
-**Continue when** the owner has agreed.
+Owner login is not possible and is never part of any stage.
 
 ## Stage 1: Page detection
 
@@ -50,7 +49,7 @@ script connection, page route, tracking of in-page navigation, tab switching, re
 looking at a Studio subtitle page by hand.
 
 Not reported, and not assumed: the two route lines, the build, the Chrome version, the exact role, what the
-subtitle page showed, and whether the owner has agreed to anything.
+and what the subtitle page showed.
 
 A connection is not permission: nothing here allows reading an account, a page or a subtitle.
 
@@ -116,7 +115,6 @@ Built in 0.7.0. The user looks at Studio and writes down what they see. The exte
 no Studio page is saved. Needs:
 
 - [x] Stage 1 A to F reported, with nothing changed on the channel
-- [ ] The owner agrees to one written record and one cleaned screenshot
 - [ ] A folder that is not synced (not OneDrive, Google Drive or a backed-up Desktop), for example
       `C:\studio-pilot`
 - [ ] One **public** video that you **know** has automatic subtitles only, because nobody ever uploaded any.
@@ -160,7 +158,6 @@ cleaning up, press F5 on the video's Subtitles page and compare row by row. Any 
 ```
 Stage 2 pilot, example 1 (automatic only)
 Version and build:
-Owner agreed: yes / no
 My role:
 Language of Studio:
 Number of subtitle rows:
@@ -174,6 +171,8 @@ Rows unchanged after F5: yes / no
 Anything unclear or unexpected:
 ```
 
+Item 8, the subtitle menu, opens **Options** on a row only to read its entries: press `Esc` and click none.
+
 Then the same for the other items, in the order the panel lists them, two videos each for the first two.
 
 **What this can and cannot show.** Records and pictures show what a person sees for tracks whose origin is known.
@@ -185,7 +184,7 @@ no reader can be written from them alone.
 Saving a page with `Ctrl+S` puts a complete, signed-in page on the computer, including codes that keep a person
 signed in. The user's rule of 25 November 2026 is never to export complete authenticated HTML, so the first
 example does not use it. The sanitizer still exists, folded away under **Page structure (on hold)**. Using it
-needs the user's and the owner's decision after Stage 2.
+needs the user's decision after Stage 2.
 
 ## Stage 3: Full captures
 
@@ -197,7 +196,7 @@ Needs the decision on page structure (Stage 2b).
    9 so they can be compared. Do not change anyone's role for this.
 3. Do the final check in the checklist and put the files in `evidence-inbox/`.
 4. Say when they are ready. Asking Claude to review them sends their content to Anthropic, so leave out
-   anything the owner has not agreed to share.
+   anything you are not allowed to share.
 
 **Continue when** every file passes the final check.
 
@@ -213,28 +212,68 @@ Reviewing evidence does not switch anything on.
 
 ## Stage 5: Permission
 
-One of these, in writing:
+Reading Studio with a program, or acting in it unattended, needs YouTube's prior written permission (B2, B7). An
+Editor role does not give it. There is no other route to unattended work.
 
-| Route                                           | Who decides   | Notes                                       |
-| ----------------------------------------------- | ------------- | ------------------------------------------- |
-| Owner signs in to the official API as channel   | Channel owner | Preferred. Reports automatic tracks plainly |
-| Written permission for a program to read Studio | YouTube       | Needed for any reading of Studio pages      |
-
-Neither Editor role gives either of these. If the owner chooses the API, stages 2 to 4 are not needed for
-finding automatic tracks.
-
-**Continue when** the permission exists and you have decided to use it.
+**Without it,** work goes on in the work list, by hand.
 
 ## Stage 6: Read-only pilot (not built)
 
-Only after stages 4 and 5, or the API route alone. Proposed limits, each needing your approval first:
+Only after stages 4 and 5. Proposed limits, each needing your approval first:
 
 1. Build the reader, with every rule citing a reviewed file, and test it on those files only.
 2. One public video, started by you; compare with your own notes.
 3. Then 10 videos of mixed kinds. Any automatic result you know is wrong switches it off again.
 4. Then larger batches, at a pace the permission allows.
 
+## Work list: by hand, in parallel (built in 0.8.0)
+
+Needs no permission from YouTube beyond your access: you open each page, and the extension reads its address only.
+
+**Get a list**
+
+1. For the pilot, 10 videos: copy the addresses of 10 public videos you know well, one per line, into a text file in
+   a folder that is not synced. Include some automatic only, some uploaded, one with both and one with none.
+2. For the whole channel, check first what an export holds. In Studio: Analytics, Advanced mode, **Export current
+   view**. At most 500 rows each. **Help does not say which columns there are, or that video IDs are among them.**
+   Open the file and look. If the extension says no column holds video IDs, the export cannot be used.
+3. Never use a file that came from anywhere but your own Studio or your own notes.
+
+**Add it**
+
+4. **Overview → Open work list → Add videos.** Choose the file, or paste.
+5. Compare the number of rows and columns with the file. Choose the column with the videos: nothing is chosen for
+   you if there is more than one column. Check the repeated, already listed and left out counts.
+6. Compare the ID shown with the address of one of your videos. Tick, then **Add**.
+
+**The first 10 videos**
+
+7. Before starting, write down the subtitle rows of two of them: language, and the words beside each.
+8. Open the Subtitles page of one listed video by hand, then **Use the page in front**. Links then appear.
+9. **Open in Studio**. Wait for "This video is open in Studio." Look, choose what you see and how you know, **Save
+   and next**. Close the tab. Choose "I cannot tell" whenever you are not certain.
+10. Never click Edit, Delete, Publish, Unpublish or Save in Studio. Open no menu in this pilot.
+11. After five, close Chrome and open it again: the count must still be 5.
+12. **Save backup**, then **Save numbers only** and read it.
+13. Press F5 on the two videos of step 7: every row must be as written down.
+
+Expected: a note is accepted only while that video is in front; nothing on the page changes; the Connection tab still
+says NOT VERIFIED and Off.
+
+```
+Work list pilot
+Version and build:
+My role:
+Numbers file (paste it, it names no video):
+Export tried: yes / no     Did it hold video IDs: yes / no     Number of columns:
+Count after restarting Chrome:
+Backup saved: yes / no
+Rows of the two videos unchanged after F5: yes / no
+How often I could not tell:
+Anything wrong, unclear or slow:
+```
+
 ## Not part of this plan
 
-Removing anything. That needs, separately: owner API consent or YouTube's written permission for that
-action, one owner-approved trial, and your explicit approval.
+Removing anything. By a program, it needs YouTube's written permission, reviewed evidence, one supervised trial and
+your explicit approval. By a person, it needs B9 and your explicit approval.

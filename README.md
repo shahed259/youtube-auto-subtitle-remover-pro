@@ -28,6 +28,9 @@ npm run build
    classified the way it was.
 6. Optional: in **Jobs**, approve and start a simulated removal. In **Reports**, export CSV or JSON.
 
+**Overview → Open work list** is for real videos, by hand: bring your own list, open each page, note what you see. It
+reads the tab's address only and can change nothing.
+
 In the demo, 8 videos are built to fail every inspection, and a few simulated removals are built to be
 refused or lose their reply, so you can see how problems are handled.
 

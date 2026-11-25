@@ -56,7 +56,7 @@ export function SettingsPanel() {
           <Integration
             name="Official YouTube API"
             enabled={FEATURES.youtubeApi}
-            needs="Needs the channel owner's consent."
+            needs="Optional and inactive. Not available with Editor access."
           />
         </ul>
         <Button className="mt-3" onClick={() => setView('diagnostics')}>

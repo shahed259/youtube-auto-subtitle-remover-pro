@@ -56,6 +56,7 @@ describe('settings', () => {
   it('defaults to audit mode', () => {
     expect(SettingsSchema.parse({})).toEqual({
       mode: 'audit',
+      videoSection: null,
       emergencyStop: false,
       logLevel: 'info',
     });

@@ -12,6 +12,7 @@ import {
   OperationSchema,
   type Job,
 } from '@/core/queue/models';
+import { WorkItemSchema } from '@/core/worklist/models';
 import type { z } from '@/core/zod';
 import type { AppDatabase } from './db';
 
@@ -55,6 +56,7 @@ export class MaintenanceRepository {
       await read('logs', db.logs.toArray(), LogEntrySchema);
       await read('checkpoints', db.checkpoints.toArray(), CheckpointSchema);
       await read('operations', db.operations.toArray(), OperationSchema);
+      await read('workItems', db.workItems.toArray(), WorkItemSchema);
       const channels = await read('channels', db.channels.toArray(), ChannelSchema);
       const videos = await read('videos', db.videos.toArray(), VideoSchema);
       const tracks = await read('tracks', db.tracks.toArray(), CaptionTrackSchema);
@@ -112,8 +114,8 @@ export class MaintenanceRepository {
   }
 
   /**
-   * Deletes everything except settings, so an engaged emergency stop stays engaged. Refused if
-   * anything might concern a real channel: its history would be the only record of what happened.
+   * Deletes everything except settings, so an engaged emergency stop stays engaged, and except the
+   * work list, which is the user's own notes and has its own button. Refused if anything might concern a real channel: its history would be the only record of what happened.
    */
   eraseAll(): Promise<number> {
     const db = this.#db;
@@ -133,7 +135,7 @@ export class MaintenanceRepository {
       }
       let removed = 0;
       for (const table of db.tables) {
-        if (table.name === 'settings') continue;
+        if (table.name === 'settings' || table.name === 'workItems') continue;
         removed += await table.count();
         await table.clear();
       }

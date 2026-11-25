@@ -12,7 +12,7 @@ export const LIVE_REMOVAL_IMPLEMENTED: boolean = false;
 export interface SafetyInputs {
   emergencyStop: boolean;
   channelVerified: boolean;
-  /** Written permission from YouTube, or channel-owner OAuth for the official API. */
+  /** Written permission from YouTube. */
   platformAuthorizationVerified: boolean;
   /** captions.delete (or equivalent) observed to work on an ASR track for this channel. */
   capabilityVerified: boolean;
@@ -44,7 +44,7 @@ export function evaluateSafety(input: SafetyInputs): SafetyVerdict {
       passed: input.platformAuthorizationVerified,
       reason: input.platformAuthorizationVerified
         ? 'Verified.'
-        : 'Needs channel-owner API consent or written permission from YouTube.',
+        : 'Needs written permission from YouTube for a program to do this.',
     },
     {
       id: 'capability',
@@ -52,7 +52,7 @@ export function evaluateSafety(input: SafetyInputs): SafetyVerdict {
       passed: input.capabilityVerified,
       reason: input.capabilityVerified
         ? 'Verified.'
-        : 'Official docs do not confirm that automatic tracks can be deleted via the API.',
+        : 'Not shown that automatic tracks can be removed with Editor access.',
     },
     {
       id: 'channel',

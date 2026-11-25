@@ -38,6 +38,10 @@
 | A person's account taken as proof     | Records reach no registry; people and pages can only give UNKNOWN            | caption-status, observation tests               |
 | Empty or failed reading called empty  | `NO_CAPTIONS` only from a complete, documented, empty list                   | caption-status tests                            |
 | Evidence committed by accident        | Evidence files, saved pages, pictures and archives ignored by Git            | observation test                                |
+| A note about the wrong video          | Refused unless that video is the one in front, checked in the background     | worklist tests, worklist e2e                    |
+| Notes taken for permission            | No such field; out of reach of jobs, removal and classification              | worklist tests                                  |
+| Pages opened without a person         | One link per click; no tab is opened, moved or reloaded by code              | worklist e2e, audit-build tests                 |
+| Hostile list or backup                | Whole cells only, strict schemas, size limits, exact link addresses          | worklist tests                                  |
 | Reporting a failed capture            | Pilot report: numbers only, made even when the page is refused               | evidence tests, diagnostics e2e                 |
 | Edited or unsafe evidence file        | Strict schema, re-scan and digest on the way in                              | evidence tests                                  |
 | Records of two channels mixed         | Channel checked on plan, store, mark and before and after each batch         | cross-channel tests                             |
@@ -49,7 +53,7 @@
 ## Data
 
 Stored in this Chrome profile's IndexedDB only: settings, demo
-inventory, caption evidence, jobs, activity log. Nothing is
+inventory, caption evidence, jobs, activity log, and the work list (video IDs the user added, and notes). Nothing is
 sent anywhere. Removing the extension deletes it. IndexedDB is **not encrypted**: anyone with access
 to the OS account can read it, so never store secrets there.
 

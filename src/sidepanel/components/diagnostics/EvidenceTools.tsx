@@ -114,7 +114,7 @@ export function EvidenceTools() {
         <div className="mt-3 flex flex-col gap-3">
           <p className="text-xs text-warn">
             Not needed for the first example. Saving a Studio page puts a complete signed-in page on
-            this computer. Use this only after you and the owner decided to.
+            this computer. Use this only after you decided to.
           </p>
           <SanitizeCard
             own={own}

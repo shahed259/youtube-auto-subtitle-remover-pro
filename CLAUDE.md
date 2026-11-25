@@ -3,6 +3,13 @@
 Permanent instructions for this project: **YouTube Auto-Subtitle Bulk Remover Pro**, a Manifest V3
 Chrome extension that finds (and, only once authorized, removes) YouTube's automatic subtitles.
 
+## Permanent constraint: no owner login
+
+The user has Editor and Editor (Limited) access only. **Channel owner login is not possible.** Never ask for owner
+login, owner credentials or owner OAuth; never depend on or wait for them; never list them as a next step. The API
+adapter stays optional and inactive. Do not treat this as a reason to stop: build what is independently useful,
+and where automation is not permitted, the best compliant workflow done by a person. Do not fabricate detection.
+
 ## Isolation
 
 - Work only inside this repository. Never read or touch any other project on this computer.
@@ -28,7 +35,7 @@ Changing any of them is a security decision: update `docs/SECURITY.md` and tell 
 
 ## User decisions (24 November 2026)
 
-- Do not assume channel-owner API authorization is obtainable. The API stays optional and off.
+- The API stays optional and off (see the permanent constraint).
 - Real Studio reading stays behind a disabled flag (`src/core/flags.ts`) until UI evidence and
   authorization exist. No automated crawling without the necessary permission.
 - Demo data and mock adapters only. Never modify the user's real channel.
@@ -36,7 +43,6 @@ Changing any of them is a security decision: update `docs/SECURITY.md` and tell 
   audit-only mode until real Studio integration and authorization are verified.
 - 25 November 2026: never export complete authenticated HTML. Evidence stays local and is reviewed by the
   user before any export. No private evidence on GitHub.
-- 25 November 2026: owner authorization for the official API is **not confirmed**. The API stays off.
 
 ## Commands
 
@@ -88,6 +94,9 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
 - `NO_CAPTIONS` and `CONFIRMED_*` come only from documented API fields. Pages and people give `UNKNOWN`.
 - Adapters parse plain `PageNode` data. Never hand one a live page.
 - Test fixtures for Studio pages must look invented, so nobody takes them for evidence.
+- The work list (`workItems`) is the user's notebook about real videos. Jobs, removal, classification, adapters and
+  the page script must never import it. A note needs its video open in front; one click opens one page.
+- The address section for links comes from a page the user had open (`videoSection`), never from a guess.
 - Mock identifiers contain `:`; every record carries `source`. Keep mock and live data separable.
 
 ## Workflow

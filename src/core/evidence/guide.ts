@@ -9,6 +9,7 @@ export const CollectItemSchema = z.enum([
   'no-subtitles',
   'processing',
   'channel-identity',
+  'caption-actions',
 ]);
 export type CollectItem = z.infer<typeof CollectItemSchema>;
 
@@ -84,6 +85,17 @@ export const GUIDE: Record<CollectItem, GuideEntry> = {
     look: [
       'Whether the address contains an ID starting with UC',
       'Whether the page or menu shows that same ID, or the channel name',
+    ],
+  },
+  'caption-actions': {
+    label: 'Entries of the subtitle menu',
+    needed: 1,
+    choose:
+      'An automatic track on a public video. Add an uploaded track as a second row if you can.',
+    open: 'On the row, in the Subtitles column, open Options. Read the entries, press Esc, click none.',
+    look: [
+      'Every entry, and which are greyed out or missing',
+      'Whether an automatic and an uploaded track offer the same entries',
     ],
   },
 };
