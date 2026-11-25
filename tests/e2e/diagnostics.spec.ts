@@ -57,7 +57,14 @@ test('detecting a Studio page does not change channel access', async ({ ext }) =
   const studio = await context.newPage();
   await studio.goto(`https://studio.youtube.com/channel/${channelId}/translations`);
   await studio.bringToFront();
-  await expect(panel.getByText(/Address names a channel, section "translations"/)).toBeVisible();
+  await expect(
+    panel.getByText(/^\/channel\/…\/translations\. Address of a channel page\./),
+  ).toBeVisible();
+  await expect(panel.getByText(/^It answered, is this build, and names the/)).toBeVisible();
+  await expect(panel.getByText('OK', { exact: true })).toHaveCount(6);
+  await expect(panel.getByText('Off', { exact: true })).toHaveCount(3);
+  await panel.setViewportSize({ width: 360, height: 1_900 });
+  await panel.screenshot({ path: 'test-results/shots/diag-detected.png' });
   await expect(panel.getByText('No verified reader exists for any Studio page.')).toBeVisible();
   await expect(panel.getByText('NOT VERIFIED', { exact: true })).toHaveCount(7);
   expect(await studio.evaluate(() => document.documentElement.outerHTML)).toBe(
@@ -67,7 +74,7 @@ test('detecting a Studio page does not change channel access', async ({ ext }) =
   const saved = await download(panel, 'Save diagnostics');
   expect(saved.text).not.toContain(channelId);
   expect(JSON.parse(saved.text)).toMatchObject({
-    connection: 'page-detected',
+    connection: { state: 'connected', route: '/channel/…/translations' },
     liveReadAllowed: false,
     permissions: ['sidePanel'],
   });
@@ -200,6 +207,6 @@ test('the stop works even when the background does not', async ({ ext }) => {
 });
 
 test('the diagnostics code ships no reader for YouTube pages', () => {
-  const content = readFileSync(new URL('../../dist/studio.js', import.meta.url), 'utf8');
+  const content = readFileSync(new URL('../../test-dist/studio.js', import.meta.url), 'utf8');
   expect(content).not.toContain('document');
 });

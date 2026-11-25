@@ -1,5 +1,11 @@
 import { useState } from 'react';
 import { FEATURES } from '@/core/flags';
+import {
+  capabilities,
+  chromePermissions,
+  type Capability,
+  type ChromePermission,
+} from '@/core/studio/capabilities';
 import { chromeVersionOf, diagnosticReport } from '@/core/studio/diagnostic-report';
 import { verifyIdentity } from '@/core/studio/identity';
 import {
@@ -8,6 +14,7 @@ import {
   type CheckStatus,
   type ReadinessCheck,
 } from '@/core/studio/readiness';
+import { PROBLEM_TEXT, sentence } from '@/core/studio/connection';
 import { STUDIO_REGISTRY } from '@/core/studio/registry';
 import { Badge, Button, Card, type Tone } from '@/sidepanel/components/ui';
 import { reads } from '@/sidepanel/data';
@@ -29,6 +36,7 @@ const STATUS_TEXT: Record<CheckStatus, string> = {
 
 export function ConnectionChecks() {
   const connection = useAppStore((s) => s.connection);
+  const problem = useAppStore((s) => s.connectionProblem);
   const refresh = useAppStore((s) => s.refreshStudio);
   const version = useAppStore((s) => s.status?.version);
   const notify = useAppStore((s) => s.notify);
@@ -55,6 +63,8 @@ export function ConnectionChecks() {
         hosts: [...(manifest.host_permissions ?? [])].map(String),
         flags: FEATURES,
         connection,
+        problem,
+        panelBuild: __BUILD_ID__,
         readiness,
         storage: storage && {
           checked: storage.checked,
@@ -82,12 +92,25 @@ export function ConnectionChecks() {
         }
       >
         <p className="text-ink-mute">
-          Seeing a Studio page is not the same as having verified access to a channel. Every check
+          Reaching a Studio tab is not the same as being allowed to read an account. Every check
           below must pass before a real channel can be read.
         </p>
+        <p className="mt-2 font-mono text-[11px] text-ink-mute">
+          Version {chrome.runtime.getManifest().version}, build {__BUILD_ID__}
+        </p>
       </Card>
-      <Checks title="Page detection" group="detection" checks={readiness.checks} />
-      <Checks title="Channel access" group="access" checks={readiness.checks} />
+      {problem && (
+        <Card title="No check could be made" action={<Badge tone="danger">Reload needed</Badge>}>
+          <p role="alert" className="text-ink-mute">
+            {sentence(PROBLEM_TEXT[problem])}
+          </p>
+        </Card>
+      )}
+      <Checks title="Browser connection" group="browser" checks={readiness.checks} />
+      <Checks title="Page evidence" group="evidence" checks={readiness.checks} />
+      <Checks title="Account and authorization" group="access" checks={readiness.checks} />
+      <Facts title="Chrome permissions" facts={chromePermissions(connection)} />
+      <Facts title="What this build can do on a real channel" facts={capabilities(FEATURES)} />
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void refresh()}>Check again</Button>
         <Button disabled={busy} onClick={() => void save()}>
@@ -95,6 +118,40 @@ export function ConnectionChecks() {
         </Button>
       </div>
     </>
+  );
+}
+
+const FACT_TONE: Record<(Capability | ChromePermission)['status'], Tone> = {
+  Available: 'ok',
+  Granted: 'ok',
+  Blocked: 'danger',
+  Off: 'neutral',
+  'Not built': 'neutral',
+  'Not checked': 'neutral',
+  'Not requested': 'neutral',
+};
+
+function Facts({
+  title,
+  facts,
+}: {
+  title: string;
+  facts: readonly (Capability | ChromePermission)[];
+}) {
+  return (
+    <Card title={title}>
+      <ul className="flex flex-col gap-2.5">
+        {facts.map(({ label, status, why }) => (
+          <li key={label} className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium">{label}</p>
+              <p className="text-xs break-words text-ink-mute">{why}</p>
+            </div>
+            <Badge tone={FACT_TONE[status]}>{status}</Badge>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

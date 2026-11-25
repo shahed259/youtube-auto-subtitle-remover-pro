@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendCommand } from '@/core/messaging/client';
 import { AppDatabase } from '@/data/db';
 import { SettingsRepository } from '@/data/repositories';
+import type { StudioConnection } from '@/core/studio/connection';
 import { useAppStore } from '@/sidepanel/store/app-store';
+import { NO_STUDIO } from './helpers/services';
 
 const sendMessage = vi.fn();
 const settings = { mode: 'audit', emergencyStop: true, logLevel: 'info' };
@@ -106,9 +108,61 @@ describe('app store', () => {
   it('explains a missing service worker', async () => {
     sendMessage.mockRejectedValue(new Error('Could not establish connection.'));
     await useAppStore.getState().refreshStudio();
-    expect(useAppStore.getState().studio).toEqual({
-      kind: 'unavailable',
-      reason: 'The extension is not responding. Close and reopen this panel.',
+    expect(useAppStore.getState()).toMatchObject({
+      connection: null,
+      connectionProblem: 'no-background',
     });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the newest check of the Studio tab, whichever answers last', async () => {
+    const replies: ((tab: StudioConnection['tab']) => void)[] = [];
+    sendMessage.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          replies.push((tab) => resolve({ ok: true, data: { ...NO_STUDIO, tab } }));
+        }),
+    );
+    const older = useAppStore.getState().refreshStudio();
+    const newer = useAppStore.getState().refreshStudio();
+    replies[1]?.('in-background');
+    await newer;
+    replies[0]?.('none');
+    await older;
+    expect(useAppStore.getState().connection?.tab).toBe('in-background');
+  });
+
+  it('tries again once when the background was asleep', async () => {
+    sendMessage
+      .mockRejectedValueOnce(new Error('Could not establish connection.'))
+      .mockResolvedValue({ ok: true, data: NO_STUDIO });
+    await useAppStore.getState().refreshStudio();
+    expect(useAppStore.getState()).toMatchObject({
+      connection: NO_STUDIO,
+      connectionProblem: null,
+    });
+  });
+
+  it.each([
+    ['an older answer', { state: 'no-answer' }],
+    ['an older answer that looks fine', { state: 'page-detected', context: {} }],
+    ['another protocol', { ...NO_STUDIO, protocol: 1 }],
+    ['another build', { ...NO_STUDIO, build: 'older' }],
+    ['a newer shape', { ...NO_STUDIO, extra: true }],
+  ])('reports no check at all when the background gives %s', async (_name, data) => {
+    sendMessage.mockResolvedValue({ ok: true, data });
+    await useAppStore.getState().refreshStudio();
+    expect(useAppStore.getState()).toMatchObject({
+      connection: null,
+      connectionProblem: 'outdated-background',
+    });
+  });
+
+  it('clears an old result when a later check cannot be made', async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, data: NO_STUDIO });
+    await useAppStore.getState().refreshStudio();
+    sendMessage.mockResolvedValue({ ok: true, data: { ...NO_STUDIO, build: 'older' } });
+    await useAppStore.getState().refreshStudio();
+    expect(useAppStore.getState().connection).toBeNull();
   });
 });

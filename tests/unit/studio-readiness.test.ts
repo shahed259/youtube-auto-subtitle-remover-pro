@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureFlags } from '@/core/flags';
 import { FEATURES } from '@/core/flags';
-import type { StudioConnection } from '@/core/studio/connection';
+import { capabilities, chromePermissions } from '@/core/studio/capabilities';
+import {
+  CONNECTION_TEXT,
+  connectionState,
+  PROBLEM_TEXT,
+  ScriptStateSchema,
+  type StudioConnection,
+} from '@/core/studio/connection';
 import {
   manifestProblems,
   ScenarioSchema,
@@ -16,7 +23,8 @@ import {
   READ_AUTHORIZATION,
   type ReadinessInput,
 } from '@/core/studio/readiness';
-import { describePage, markerFrom, STUDIO_REGISTRY } from '@/core/studio/registry';
+import { describePage, markerFrom, routeOf, STUDIO_REGISTRY } from '@/core/studio/registry';
+import { NO_STUDIO } from './helpers/services';
 
 const CHANNEL = `UC${'a'.repeat(22)}`;
 const OTHER = `UC${'b'.repeat(22)}`;
@@ -45,6 +53,22 @@ const adapter = (change: Partial<AdapterManifest> = {}): StudioDomAdapter => ({
   parse: () => ({ kind: 'unsupported', reason: 'test' }),
 });
 
+const IN_FRONT: StudioConnection = {
+  ...NO_STUDIO,
+  tab: 'in-front',
+  address: { evidence: 'url', channelId: CHANNEL, videoId: null, section: 'x' },
+  script: 'connected',
+};
+const NOT_CONNECTED: StudioConnection[] = [
+  { ...NO_STUDIO, siteAccess: false, tab: 'not-checked' },
+  { ...NO_STUDIO, registered: false },
+  NO_STUDIO,
+  { ...NO_STUDIO, tab: 'in-background' },
+  ...ScriptStateSchema.options
+    .filter((script) => script !== 'connected')
+    .map((script) => ({ ...IN_FRONT, script })),
+];
+
 describe('this build', () => {
   it('has no evidence, no readers, no indicators and no permission', () => {
     expect(STUDIO_REGISTRY).toEqual({ evidence: [], adapters: [], indicators: [] });
@@ -55,14 +79,12 @@ describe('this build', () => {
   it('never allows live reading, whatever the open page looks like', () => {
     const connections: (StudioConnection | null)[] = [
       null,
-      { state: 'no-studio-tab' },
-      { state: 'no-answer' },
-      { state: 'unreadable' },
+      ...NOT_CONNECTED,
       ...[null, CHANNEL].flatMap((channelId) =>
         [null, 'abcdefghijk'].flatMap((videoId) =>
           [null, 'translations', 'videos'].map((section): StudioConnection => ({
-            state: 'page-detected',
-            context: { evidence: 'url', channelId, videoId, section },
+            ...IN_FRONT,
+            address: { evidence: 'url', channelId, videoId, section },
           })),
         ),
       ),
@@ -99,11 +121,152 @@ describe('this build', () => {
   });
 });
 
+describe('the browser connection', () => {
+  const checksFor = (connection: StudioConnection | null) =>
+    evaluateReadiness({
+      connection,
+      identity: verifyIdentity({ signals: [], confirmed: null, viewId: 'v' }),
+      authorization: READ_AUTHORIZATION,
+      flags: FEATURES,
+      registry: STUDIO_REGISTRY,
+    }).checks;
+  const browser = (connection: StudioConnection | null) =>
+    checksFor(connection)
+      .filter((c) => c.group === 'browser')
+      .map((c) => (c.status === 'OK' ? 'y' : 'n'))
+      .join('');
+
+  it('shows nine separate facts, by these names', () => {
+    expect(checksFor(null).map((c) => c.label)).toEqual([
+      'Studio tab detected',
+      'Host permission granted',
+      'Content script registered',
+      'Content script connected',
+      'Page address available',
+      'Page route detected',
+      'Page type verified',
+      'Studio page evidence',
+      'Automatic-caption indicator',
+      'Channel identity verified',
+      'Caption actions you have',
+      'Caption inspection available',
+      'Automation authorization verified',
+    ]);
+  });
+
+  // Tab, permission, registered, connected, address, route.
+  it.each<[string, StudioConnection | null, string]>([
+    ['not checked', null, 'nnnnnn'],
+    ['no host permission', { ...NO_STUDIO, siteAccess: false, tab: 'not-checked' }, 'nnynnn'],
+    ['not registered', { ...NO_STUDIO, registered: false }, 'nynnnn'],
+    ['no Studio tab', NO_STUDIO, 'nyynnn'],
+    ['Studio behind', { ...NO_STUDIO, tab: 'in-background' }, 'nyynnn'],
+    ['moved on', { ...IN_FRONT, address: null, script: 'address-changed' }, 'yyynnn'],
+    ['no content script', { ...IN_FRONT, script: 'no-receiver' }, 'yyynyy'],
+    ['frozen', { ...IN_FRONT, script: 'timed-out' }, 'yyynyy'],
+    ['another build', { ...IN_FRONT, script: 'other-build' }, 'yyynyy'],
+    ['connected', IN_FRONT, 'yyyyyy'],
+    [
+      'connected, no ID in the address',
+      { ...IN_FRONT, address: { evidence: 'url', channelId: null, videoId: null, section: null } },
+      'yyyyyn',
+    ],
+  ])('is shown fact by fact: %s', (_name, connection, expected) => {
+    expect(browser(connection)).toBe(expected);
+  });
+
+  it('changes nothing about evidence or account access, however far it gets', () => {
+    const rest = (connection: StudioConnection | null) =>
+      checksFor(connection)
+        .filter((c) => c.group !== 'browser')
+        .map((c) => c.status);
+    const expected = [...Array<string>(5).fill('NOT VERIFIED'), 'OFF', 'NOT VERIFIED'];
+    for (const connection of [...NOT_CONNECTED, IN_FRONT, null]) {
+      expect(rest(connection)).toEqual(expected);
+    }
+  });
+
+  it('uses a reader only with the script connected, whatever the address says', () => {
+    const registry = { evidence, adapters: [adapter()], indicators: [] };
+    const pageType = (script: StudioConnection['script']) =>
+      evaluateReadiness({
+        connection: {
+          ...IN_FRONT,
+          script,
+          address: { evidence: 'url', channelId: null, videoId: 'abcdefghijk', section: 'made-up' },
+        },
+        identity: verifyIdentity({ signals: [], confirmed: null, viewId: 'v' }),
+        authorization: null,
+        flags: FEATURES,
+        registry,
+      }).checks.find((c) => c.id === 'page-type')?.status;
+    expect(pageType('connected')).toBe('OK');
+    for (const script of ScriptStateSchema.options.filter((s) => s !== 'connected')) {
+      expect(pageType(script), script).toBe('NOT VERIFIED');
+    }
+  });
+
+  it('is connected only when nothing at all stands in the way', () => {
+    expect(connectionState(IN_FRONT)).toBe('connected');
+    for (const connection of NOT_CONNECTED) {
+      expect(connectionState(connection)).not.toBe('connected');
+    }
+    expect(connectionState({ ...IN_FRONT, siteAccess: false })).toBe('no-site-access');
+    expect(connectionState({ ...IN_FRONT, registered: false })).toBe('not-registered');
+    expect(connectionState({ ...IN_FRONT, tab: 'in-background' })).toBe('in-background');
+  });
+
+  it('says what to do about every problem, and never that it proves anything', () => {
+    for (const [state, { title, next }] of Object.entries({
+      ...CONNECTION_TEXT,
+      ...PROBLEM_TEXT,
+    })) {
+      expect(title).toMatch(/\.$/);
+      if (state !== 'connected') expect(next, state).toMatch(/\.$/);
+      expect(`${title} ${next ?? ''}`).not.toMatch(/verified|your channel|signed in as/i);
+    }
+  });
+
+  it('shows a route without the ID', () => {
+    const route = (channelId: string | null, videoId: string | null, section: string | null) =>
+      routeOf({ channelId, videoId, section });
+    expect(route(CHANNEL, null, 'videos')).toBe('/channel/…/videos');
+    expect(route(null, 'abcdefghijk', 'edit')).toBe('/video/…/edit');
+    expect(route(null, 'abcdefghijk', null)).toBe('/video/…');
+    expect(route(null, null, null)).toBeNull();
+  });
+});
+
+describe('permissions and capabilities', () => {
+  const site = (connection: StudioConnection | null) =>
+    chromePermissions(connection).find((p) => p.label === 'studio.youtube.com')?.status;
+
+  it('reports Chrome site access only as far as it was checked', () => {
+    expect(site(null)).toBe('Not checked');
+    expect(site({ ...NO_STUDIO, siteAccess: false })).toBe('Blocked');
+    for (const connection of [NO_STUDIO, IN_FRONT]) expect(site(connection)).toBe('Granted');
+  });
+
+  it('offers nothing but detection in this build, and says why', () => {
+    const all = capabilities(FEATURES);
+    expect(all.filter((c) => c.status === 'Available').map((c) => c.label)).toEqual([
+      'Detect a Studio page',
+    ]);
+    expect(all.find((c) => c.label === 'Remove real subtitles')?.status).toBe('Not built');
+    for (const { why } of all) expect(why.length).toBeGreaterThan(30);
+  });
+
+  it('never offers removal, even if every flag were on', () => {
+    const all = capabilities({ liveStudioRead: true, youtubeApi: true });
+    expect(all.find((c) => c.label === 'Remove real subtitles')?.status).toBe('Not built');
+  });
+});
+
 describe('live reading needs every check', () => {
   const ready: ReadinessInput = {
     connection: {
-      state: 'page-detected',
-      context: { evidence: 'url', channelId: null, videoId: 'abcdefghijk', section: 'made-up' },
+      ...IN_FRONT,
+      address: { evidence: 'url', channelId: null, videoId: 'abcdefghijk', section: 'made-up' },
     },
     identity: { status: 'VERIFIED', channelId: CHANNEL },
     authorization: { basis: 'youtube-written-permission', recordedOn: '2026-01-01' },
@@ -124,7 +287,7 @@ describe('live reading needs every check', () => {
   const off: FeatureFlags = { liveStudioRead: false, youtubeApi: false };
   it.each<[string, Partial<ReadinessInput>]>([
     ['no connection', { connection: null }],
-    ['a silent tab', { connection: { state: 'no-answer' } }],
+    ['a silent tab', { connection: { ...IN_FRONT, script: 'no-receiver' } }],
     ['an unverified channel', { identity: { status: 'NOT VERIFIED', reason: '' } }],
     ['no permission', { authorization: null }],
     ['the flag off', { flags: off }],
@@ -276,8 +439,8 @@ describe('channel identity', () => {
 describe('diagnostic report', () => {
   it('contains no channel, video, or page details', () => {
     const connection: StudioConnection = {
-      state: 'page-detected',
-      context: { evidence: 'url', channelId: CHANNEL, videoId: 'abcdefghijk', section: 'secret' },
+      ...IN_FRONT,
+      address: { evidence: 'url', channelId: CHANNEL, videoId: 'abcdefghijk', section: 'videos' },
     };
     const readiness = evaluateReadiness({
       connection,
@@ -295,13 +458,15 @@ describe('diagnostic report', () => {
         hosts: [],
         flags: FEATURES,
         connection,
+        problem: null,
+        panelBuild: 'testbuild',
         readiness,
         storage: null,
       }),
     );
-    expect(text).not.toMatch(/UCa|abcdefghijk|secret|Mozilla/);
+    expect(text).not.toMatch(/UCa|abcdefghijk|Mozilla/);
     expect(JSON.parse(text)).toMatchObject({
-      connection: 'page-detected',
+      connection: { state: 'connected', script: 'connected', route: '/channel/…/videos' },
       chromeVersion: '140',
       liveReadAllowed: false,
     });

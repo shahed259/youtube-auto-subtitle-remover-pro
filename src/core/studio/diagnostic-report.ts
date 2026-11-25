@@ -1,5 +1,6 @@
 import type { FeatureFlags } from '@/core/flags';
-import type { StudioConnection } from './connection';
+import { connectionState, type CheckProblem, type StudioConnection } from './connection';
+import { routeOf } from './registry';
 import type { Readiness } from './readiness';
 
 export interface DiagnosticInput {
@@ -10,18 +11,28 @@ export interface DiagnosticInput {
   hosts: readonly string[];
   flags: FeatureFlags;
   connection: StudioConnection | null;
+  problem: CheckProblem | null;
+  panelBuild: string;
   readiness: Readiness;
   storage: { checked: number; unreadable: Record<string, number>; conflicts: string[] } | null;
 }
 
-/** Safe to share: it holds states and counts, and no channel, video, title or account. */
+/** Safe to share: states, counts and an address without its ID; no channel, video or account. */
 export function diagnosticReport(input: DiagnosticInput) {
   const { connection, readiness, ...rest } = input;
   return {
-    schema: 1,
+    schema: 2,
     kind: 'diagnostic-report',
     ...rest,
-    connection: connection?.state ?? 'not-checked',
+    connection: connection && {
+      state: connectionState(connection),
+      backgroundBuild: connection.build,
+      siteAccess: connection.siteAccess,
+      registered: connection.registered,
+      tab: connection.tab,
+      script: connection.script,
+      route: connection.address && routeOf(connection.address),
+    },
     liveReadAllowed: readiness.liveReadAllowed,
     checks: readiness.checks.map(({ id, status }) => ({ id, status })),
   };

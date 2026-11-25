@@ -11,6 +11,47 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Stage 1: Studio page detection, version 0.5.1
+
+Built 25 November 2026. **Not verified on real Studio.** It passes only when the user reports results from
+their own Chrome ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md)). Tests here use blank stand-in pages.
+
+**Reported by the user with 0.5.0:** site access and Studio tab OK, content script and page address
+unavailable.
+
+- **Cause, reproduced in a real browser with the same result:** the Studio tab was open before the extension
+  was reloaded. Chrome adds a content script only when a page loads. The report did not include the text
+  under the row, so for the user's own tab this is the likely cause, not a proven one.
+- **Why it looked worse than it was:** the page address was taken from the content script, although Chrome
+  reports it with the permission the extension already has.
+- **Found on the way:** Chrome reads panel files from disk at once but keeps the old background until the
+  extension is reloaded. The new panel then claimed checks the old background had never made. Local test
+  runs caused this by rebuilding `dist`, the folder the user had loaded.
+
+**Fixed**
+
+- The address comes from Chrome, so it no longer depends on the content script.
+- The content script must answer, be this very build, and name the address Chrome reports.
+- The panel and background compare builds. If they differ, no check is claimed at all.
+- Separate causes: no host permission, not registered, not open, not in front, loading, no script, no reply,
+  timed out, unreadable, another build, page changed. Each says what to do.
+- A frozen tab times out after 2 seconds. A page that just loaded gets up to three tries.
+- A stopped background is woken and asked once more.
+- Tests build into `test-dist` and never touch `dist`.
+- Channel and video IDs are hidden until asked for, and routes leave them out.
+
+Permissions are unchanged. New browser calls only ask questions: `permissions.contains` and
+`runtime.getManifest`. `scripting` would repair old tabs by itself but is a larger permission, so it was
+not added. The extension never reloads a tab either: that could lose unsaved work.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium:
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 614 passed, 0 failed, 29 files
+- Browser tests: 44 passed, 0 failed, including 8 connection tests that reload the extension through
+  `chrome://extensions`, replace its files, stop its background and freeze the tab
+- Security audit and production build: pass, 10 files
+
 ## Results, version 0.4.0
 
 Windows 11, Node 24.22.1, Playwright Chromium:

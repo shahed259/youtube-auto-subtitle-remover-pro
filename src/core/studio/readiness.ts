@@ -1,8 +1,21 @@
 import type { FeatureFlags } from '@/core/flags';
-import type { StudioConnection } from './connection';
+import {
+  CONNECTION_TEXT,
+  connectionState,
+  sentence,
+  type ConnectionState,
+  type StudioConnection,
+} from './connection';
 import type { Scenario } from './contract';
 import type { IdentityVerdict } from './identity';
-import { describePage, missingScenarios, type StudioRegistry } from './registry';
+import {
+  ADDRESS_KIND,
+  addressKindOf,
+  describePage,
+  missingScenarios,
+  routeOf,
+  type StudioRegistry,
+} from './registry';
 
 /** Evidence that reading Studio pages is permitted, recorded by code review. */
 export interface ReadAuthorization {
@@ -18,16 +31,23 @@ export type CheckStatus = 'OK' | 'NOT VERIFIED' | 'OFF' | 'UNAVAILABLE';
 export interface ReadinessCheck {
   id:
     | 'studio-tab'
+    | 'host-permission'
+    | 'script-registered'
+    | 'script-connected'
     | 'page-address'
+    | 'page-route'
     | 'page-type'
     | 'ui-evidence'
     | 'indicators'
     | 'channel-identity'
     | 'caption-actions'
-    | 'authorization'
-    | 'feature-flag';
-  /** Seeing a page and being allowed to use a channel are different things. */
-  group: 'detection' | 'access';
+    | 'caption-inspection'
+    | 'authorization';
+  /**
+   * Reaching a tab, having evidence about pages, and being allowed to use a channel are three
+   * different things. None of them implies another.
+   */
+  group: 'browser' | 'evidence' | 'access';
   label: string;
   status: CheckStatus;
   detail: string;
@@ -57,19 +77,99 @@ const PAGE_SCENARIOS: readonly Scenario[] = [
   'processing',
 ];
 
-const TAB: Record<StudioConnection['state'], { status: CheckStatus; detail: string }> = {
-  'no-studio-tab': { status: 'UNAVAILABLE', detail: 'The active tab is not YouTube Studio.' },
-  'no-answer': { status: 'UNAVAILABLE', detail: 'Reload the YouTube Studio tab to connect.' },
-  unreadable: { status: 'UNAVAILABLE', detail: 'The Studio tab gave an unreadable answer.' },
-  'page-detected': {
-    status: 'OK',
-    detail: 'A Studio tab is open and the extension is loaded in it.',
-  },
-};
+type Finding = Pick<ReadinessCheck, 'status' | 'detail'>;
+
+const unavailable = (detail: string): Finding => ({ status: 'UNAVAILABLE', detail });
+const ok = (detail: string): Finding => ({ status: 'OK', detail });
+
+/** Facts about the browser only, each shown separately so a failure can be told apart. */
+function browserChecks(connection: StudioConnection | null): ReadinessCheck[] {
+  const check = (id: ReadinessCheck['id'], label: string, finding: Finding): ReadinessCheck => ({
+    id,
+    label,
+    group: 'browser',
+    ...finding,
+  });
+  const text = (state: ConnectionState) => sentence(CONNECTION_TEXT[state]);
+  const unknown = unavailable('Not checked yet.');
+  const waiting = unavailable('Needs a YouTube Studio tab in front.');
+  const address = connection?.address ?? null;
+  const route = address && routeOf(address);
+  const inFront = connection?.tab === 'in-front';
+
+  return [
+    check(
+      'studio-tab',
+      'Studio tab detected',
+      !connection
+        ? unknown
+        : inFront
+          ? ok('A YouTube Studio tab is in front.')
+          : connection.tab === 'not-checked'
+            ? unavailable('Cannot be seen without host permission.')
+            : unavailable(text(connection.tab === 'none' ? 'no-studio-tab' : 'in-background')),
+    ),
+    check(
+      'host-permission',
+      'Host permission granted',
+      !connection
+        ? unknown
+        : connection.siteAccess
+          ? ok('Chrome lets the extension see studio.youtube.com tabs.')
+          : unavailable(text('no-site-access')),
+    ),
+    check(
+      'script-registered',
+      'Content script registered',
+      !connection
+        ? unknown
+        : connection.registered
+          ? ok('Chrome will add it to Studio pages loaded from now on.')
+          : unavailable(text('not-registered')),
+    ),
+    check(
+      'script-connected',
+      'Content script connected',
+      !connection
+        ? unknown
+        : !inFront
+          ? waiting
+          : connection.script === 'connected'
+            ? ok('It answered, is this build, and names the address Chrome reports.')
+            : unavailable(
+                text(connection.script === 'not-checked' ? 'no-reply' : connection.script),
+              ),
+    ),
+    check(
+      'page-address',
+      'Page address available',
+      !connection
+        ? unknown
+        : address
+          ? ok('Reported by Chrome. A hint only: it proves nothing about the account.')
+          : inFront
+            ? unavailable(text('address-changed'))
+            : waiting,
+    ),
+    check(
+      'page-route',
+      'Page route detected',
+      address && route
+        ? ok(
+            `${route}. ${ADDRESS_KIND[addressKindOf(address)]}. What the page shows is not verified.`,
+          )
+        : address
+          ? unavailable('This address names no channel or video.')
+          : unavailable('Needs a page address.'),
+    ),
+  ];
+}
 
 export function evaluateReadiness(input: ReadinessInput): Readiness {
   const { connection, identity, authorization, flags, registry } = input;
-  const context = connection?.state === 'page-detected' ? connection.context : null;
+  // A reader would need the script in the page as well as the address.
+  const connected = connection !== null && connectionState(connection) === 'connected';
+  const context = connected ? connection.address : null;
   const page = context ? describePage(context, registry) : null;
   const missing = missingScenarios(registry.evidence, PAGE_SCENARIOS);
   const reviewed = new Set(registry.evidence.map((entry) => entry.digest));
@@ -79,25 +179,13 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
       i.evidence.length > 0 &&
       i.evidence.every((digest) => reviewed.has(digest)),
   );
-  const tab = connection
-    ? TAB[connection.state]
-    : ({ status: 'UNAVAILABLE', detail: 'Not checked yet.' } as const);
 
   const checks: ReadinessCheck[] = [
-    { id: 'studio-tab', group: 'detection', label: 'Studio tab', ...tab },
-    {
-      id: 'page-address',
-      group: 'detection',
-      label: 'Page address',
-      status: page ? 'OK' : 'UNAVAILABLE',
-      detail: page
-        ? `Address names a ${page.addressKind === 'other' ? 'page with no ID' : page.addressKind}${page.section ? `, section "${page.section}"` : ''}. A hint only.`
-        : 'No Studio address to look at.',
-    },
+    ...browserChecks(connection),
     {
       id: 'page-type',
-      group: 'detection',
-      label: 'Page type',
+      group: 'evidence',
+      label: 'Page type verified',
       status: page?.pageType ? 'OK' : 'NOT VERIFIED',
       detail: page?.pageType
         ? `Recognised as ${page.pageType}.`
@@ -107,7 +195,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
     },
     {
       id: 'ui-evidence',
-      group: 'detection',
+      group: 'evidence',
       label: 'Studio page evidence',
       status: missing.length === 0 ? 'OK' : 'NOT VERIFIED',
       detail:
@@ -117,7 +205,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
     },
     {
       id: 'indicators',
-      group: 'detection',
+      group: 'evidence',
       label: 'Automatic-caption indicator',
       status: indicated ? 'OK' : 'NOT VERIFIED',
       detail: 'What marks a track as automatic must come from reviewed evidence.',
@@ -125,7 +213,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
     {
       id: 'channel-identity',
       group: 'access',
-      label: 'Signed-in channel',
+      label: 'Channel identity verified',
       status: identity.status === 'VERIFIED' ? 'OK' : 'NOT VERIFIED',
       detail: identity.status === 'VERIFIED' ? 'Confirmed.' : identity.reason,
     },
@@ -139,20 +227,22 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
       detail: 'An Editor role does not show which actions are available, nor give API access.',
     },
     {
+      id: 'caption-inspection',
+      group: 'access',
+      label: 'Caption inspection available',
+      status: flags.liveStudioRead ? 'OK' : 'OFF',
+      detail: flags.liveStudioRead
+        ? 'Switched on in this build.'
+        : 'Switched off in this build. No page content is read.',
+    },
+    {
       id: 'authorization',
       group: 'access',
-      label: 'Permission to read pages',
+      label: 'Automation authorization verified',
       status: authorization ? 'OK' : 'NOT VERIFIED',
       detail: authorization
         ? `Recorded ${authorization.recordedOn}.`
         : 'YouTube’s terms bar automated access without permission. None is recorded.',
-    },
-    {
-      id: 'feature-flag',
-      group: 'access',
-      label: 'Studio reading',
-      status: flags.liveStudioRead ? 'OK' : 'OFF',
-      detail: flags.liveStudioRead ? 'Switched on in this build.' : 'Switched off in this build.',
     },
   ];
   return { liveReadAllowed: checks.every((check) => check.status === 'OK'), checks };

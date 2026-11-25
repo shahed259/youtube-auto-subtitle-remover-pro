@@ -34,8 +34,9 @@ refused or lose their reply, so you can see how problems are handled.
 **Overview → Open diagnostics** shows what is and is not verified, cleans saved Studio pages on your
 device, and checks stored data.
 
-After rebuilding, click the reload icon on the extension's card. Reload any YouTube Studio tab that was
-open before the extension was installed or reloaded.
+After rebuilding, click the reload icon on the extension's card, then reload any open YouTube Studio tab:
+Chrome does not add the extension to tabs that were already open. Tests build into `test-dist` and leave
+`dist` alone.
 
 ## Test
 
@@ -48,6 +49,6 @@ npm run perf          # 10,000-video measurements in a real browser (a few minut
 ## Documentation
 
 [Feasibility](docs/FEASIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) ·
-[Plan](docs/IMPLEMENTATION_PLAN.md) · [Studio evidence](docs/STUDIO_EVIDENCE.md) · [Progress](docs/PROGRESS.md) · [Security](docs/SECURITY.md)
+[Plan](docs/IMPLEMENTATION_PLAN.md) · [Studio evidence](docs/STUDIO_EVIDENCE.md) · [Studio test plan](docs/STUDIO_TEST_PLAN.md) · [Progress](docs/PROGRESS.md) · [Security](docs/SECURITY.md)
 
 Not affiliated with or endorsed by YouTube or Google.

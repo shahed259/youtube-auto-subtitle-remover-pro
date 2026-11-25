@@ -4,7 +4,7 @@ import { toAppError } from '@/core/domain/errors';
 import { ItemErrorSchema } from '@/core/domain/item-error';
 import { JobSchema } from '@/core/queue/models';
 import { z } from '@/core/zod';
-import { testServices } from './helpers/services';
+import { NO_STUDIO, testServices } from './helpers/services';
 
 const named = (name: string, inner?: unknown) => Object.assign(new Error('x'), { name, inner });
 
@@ -90,7 +90,7 @@ describe('Studio connection', () => {
     const { services } = testServices();
     expect(await createRouter(services)({ type: 'studio.connection' }, true)).toEqual({
       ok: true,
-      data: { state: 'no-studio-tab' },
+      data: NO_STUDIO,
     });
     expect(await services.logs.recent(5)).toEqual([]);
   });

@@ -2,9 +2,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { auditBuild } from './audit-rules.ts';
+import { outputFolder } from './output.ts';
 
 const root = resolve(import.meta.dirname, '..');
-const dist = resolve(root, 'dist');
+const dist = resolve(root, outputFolder());
 const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
   version: string;
 };
@@ -20,4 +21,4 @@ for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true }))
 const problems = auditBuild(files, version);
 for (const problem of problems) console.error(`FAIL  ${problem}`);
 if (problems.length > 0) process.exit(1);
-console.log(`Security audit passed: ${files.size} files, v${version}.`);
+console.log(`Security audit passed: ${files.size} files, v${version} (${outputFolder()}).`);

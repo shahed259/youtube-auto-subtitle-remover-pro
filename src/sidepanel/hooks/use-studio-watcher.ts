@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useAppStore } from '@/sidepanel/store/app-store';
 
-/** Re-checks the Studio page when the user switches tabs or the page navigates. */
+/** Re-checks the Studio page when the user switches tabs, returns here, or the page navigates. */
 export function useStudioWatcher(): void {
   const refresh = useAppStore((s) => s.refreshStudio);
 
@@ -13,9 +13,11 @@ export function useStudioWatcher(): void {
     void refresh();
     chrome.tabs.onActivated.addListener(onActivated);
     chrome.tabs.onUpdated.addListener(onUpdated);
+    window.addEventListener('focus', onActivated);
     return () => {
       chrome.tabs.onActivated.removeListener(onActivated);
       chrome.tabs.onUpdated.removeListener(onUpdated);
+      window.removeEventListener('focus', onActivated);
     };
   }, [refresh]);
 }

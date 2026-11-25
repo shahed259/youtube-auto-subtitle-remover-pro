@@ -18,7 +18,7 @@
 | #   | Component                       | Location                                                          | Status                            |
 | --- | ------------------------------- | ----------------------------------------------------------------- | --------------------------------- |
 | 1   | Service worker                  | `src/background`                                                  | Phase 1 done                      |
-| 2   | Studio content script           | `src/content/studio`                                              | Phase 1: address bar only         |
+| 2   | Studio content script           | `src/content/studio`                                              | Address bar only; answer checked  |
 | 3   | Studio DOM adapter              | `src/core/studio` (contract only)                                 | No adapter; blocked by B6/B7      |
 | 4   | Official API adapter (optional) | `src/adapters/youtube-api`                                        | Blocked by B1                     |
 | 5   | Video inventory engine          | `src/background/services.ts`                                      | Mock import done; live in Phase 2 |
@@ -117,13 +117,28 @@ accept them as unresolved; they are recorded as outcome unknown, never as remove
 
 Every step is appended to `operations` in the same transaction as the change it describes.
 
+## Browser connection
+
+```
+panel --(build must match)--> background --1 permission? 2 registered? 3 tab in front? 4 its address
+                                         --5 ask script--> Studio tab: { protocol, build, address }
+                                         --6 still the same tab and address?
+```
+
+- Steps 1 to 4 come from Chrome. Only step 5 needs the content script, so losing it loses nothing else.
+- Connected means: answered, same build, same address, and the user is still on that page.
+- Every check starts from nothing. No state is kept, so a stopped background or a reload cannot leave an old
+  result behind, and the newest check always wins in the panel.
+- The check never injects, reloads, opens or changes a tab.
+- `__BUILD_ID__` is a hash of `src` and the version: same source, same ID.
+
 ## Studio readiness
 
 Seeing a page and having verified access to a channel are separate, and only the first can happen today.
 
 | Layer                       | What it does now                                                    |
 | --------------------------- | ------------------------------------------------------------------- |
-| `connection.ts`             | Says whether a Studio tab answers. Address only                     |
+| `connection.ts`             | One fact per field: permission, registration, tab, address, script  |
 | `registry.ts`               | Verified evidence, readers and indicators: all empty                |
 | `contract.ts`               | What a reader must satisfy; every rule must cite reviewed evidence  |
 | `identity.ts`               | Two independent signals plus the user's confirmation, per page view |

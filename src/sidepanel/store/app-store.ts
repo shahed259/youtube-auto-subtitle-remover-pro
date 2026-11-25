@@ -1,9 +1,8 @@
 import { create } from 'zustand';
 import { AppError } from '@/core/domain/errors';
-import type { StudioContext } from '@/core/domain/studio-context';
 import { sendCommand } from '@/core/messaging/client';
 import type { Command, CommandResult } from '@/core/messaging/protocol';
-import type { StudioConnection } from '@/core/studio/connection';
+import type { CheckProblem, StudioConnection } from '@/core/studio/connection';
 import { storeStopDirectly } from '@/sidepanel/data';
 
 export type View =
@@ -14,20 +13,15 @@ export interface Notice {
   text: string;
 }
 
-export type StudioState =
-  | { kind: 'checking' }
-  | { kind: 'connected'; context: StudioContext }
-  | { kind: 'unavailable'; reason: string };
-
 /** How long the background gets to confirm a stop before the panel stores it by itself. */
 const STOP_TIMEOUT_MS = 1_500;
 
 interface AppState {
   view: View;
   status: CommandResult<'system.status'> | null;
-  studio: StudioState;
-  /** Null until checked, or when the background did not answer. */
+  /** Null until checked, and whenever the last check could not be made. */
   connection: StudioConnection | null;
+  connectionProblem: CheckProblem | null;
   notice: Notice | null;
   pending: Command['type'] | null;
   setView: (view: View) => void;
@@ -47,11 +41,8 @@ function describe(error: unknown): string {
   return 'The extension is not responding. Close and reopen this panel.';
 }
 
-const NOT_CONNECTED: Record<Exclude<StudioConnection['state'], 'page-detected'>, string> = {
-  'no-studio-tab': 'The active tab is not YouTube Studio.',
-  'no-answer': 'Reload the YouTube Studio tab to connect.',
-  unreadable: 'YouTube Studio returned an unreadable answer.',
-};
+/** Checks can overlap when tabs change quickly; only the newest may be shown. */
+let studioCheck = 0;
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -60,11 +51,30 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** Asks again once if the background was asleep or restarting. Only a question, so this is safe. */
+async function checkStudio(): Promise<Pick<AppState, 'connection' | 'connectionProblem'>> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const connection = await sendCommand({ type: 'studio.connection' });
+      // A background of another build may not have made the checks this panel would report.
+      return connection.build === __BUILD_ID__
+        ? { connection, connectionProblem: null }
+        : { connection: null, connectionProblem: 'outdated-background' };
+    } catch (error) {
+      // It answered, but not in a way this build understands.
+      const understood = !(error instanceof AppError) || error.code !== 'INTERNAL';
+      if (!understood) return { connection: null, connectionProblem: 'outdated-background' };
+      if (attempt === 2) return { connection: null, connectionProblem: 'no-background' };
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   view: 'overview',
   status: null,
-  studio: { kind: 'checking' },
   connection: null,
+  connectionProblem: null,
   notice: null,
   pending: null,
 
@@ -84,18 +94,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   refreshStudio: async () => {
-    try {
-      const connection = await sendCommand({ type: 'studio.connection' });
-      set({
-        connection,
-        studio:
-          connection.state === 'page-detected'
-            ? { kind: 'connected', context: connection.context }
-            : { kind: 'unavailable', reason: NOT_CONNECTED[connection.state] },
-      });
-    } catch (error) {
-      set({ connection: null, studio: { kind: 'unavailable', reason: describe(error) } });
-    }
+    studioCheck += 1;
+    const mine = studioCheck;
+    const result = await checkStudio();
+    if (mine === studioCheck) set(result);
   },
 
   engageStop: async () => {

@@ -39,7 +39,7 @@ Changing any of them is a security decision: update `docs/SECURITY.md` and tell 
 
 | Command               | Purpose                                                   |
 | --------------------- | --------------------------------------------------------- |
-| `npm run build`       | Production build to `dist/`                               |
+| `npm run build`       | Production build to `dist/`, the folder loaded in Chrome  |
 | `npm run dev`         | Watch build; reload the extension in Chrome after changes |
 | `npm run verify`      | Typecheck, lint, format, unit, build audit, browser tests |
 | `npm run audit:build` | Security audit of `dist/`                                 |
@@ -59,6 +59,10 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
 - Reads of videos are always per channel. Anything acting on a track checks that its channel matches.
 - `src/core` must not import from `background`, `sidepanel`, `content` or `adapters`.
 - Content script code stays dependency-free.
+- Tests build into `test-dist/`. Never rebuild `dist/` while the user is testing it without telling them:
+  they must then reload the extension and the Studio tab.
+- A changed `StudioConnection` or content answer needs its protocol number raised.
+- Browser connectivity is never evidence of identity or permission. Keep the three groups in Diagnostics.
 - Queue state changes happen only in `src/data/job-store.ts`, one transaction each. Never resume a
   job automatically. A write with an unknown outcome is `uncertain`, never retried.
 - Removal exists only as a simulation. `JobSchema` refuses a writing job unless it is a

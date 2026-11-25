@@ -37,6 +37,8 @@ What to capture and how to clean it: [STUDIO_EVIDENCE.md](STUDIO_EVIDENCE.md). P
 - [x] Connection, page and identity checks, shown as NOT VERIFIED in Diagnostics
 - [x] Versioned adapter contract; rules without reviewed evidence are refused
 - [x] Local sanitizer and inspector for captures the user provides
+- [x] Stage 1 page detection built, 25 November 2026 ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md))
+- [ ] Stage 1 tested by the user on real Studio pages
 
 Then: adapter behind `liveStudioRead`, registered only in `src/adapters/registry.ts`. Because Studio
 evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a reviewed

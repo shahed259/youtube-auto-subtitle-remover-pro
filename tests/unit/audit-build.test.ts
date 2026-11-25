@@ -65,6 +65,7 @@ describe('security audit of the build', () => {
     'chrome.scripting.executeScript({})',
     'chrome.debugger.attach({})',
     'chrome.identity.getAuthToken({})',
+    'chrome.permissions.request({})',
     'chrome?.webRequest?.onBeforeRequest',
     'x="https://evil.example/"',
     `x="AIza${'a'.repeat(35)}"`,

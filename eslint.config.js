@@ -7,7 +7,9 @@ const noNetwork =
   'Network access is forbidden in this build. See docs/SECURITY.md (no egress, no private endpoints).';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules', 'test-results', 'playwright-report'] },
+  {
+    ignores: ['dist', 'test-dist', 'coverage', 'node_modules', 'test-results', 'playwright-report'],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
@@ -53,6 +55,14 @@ export default tseslint.config(
         { object: 'chrome', property: 'identity', message: 'No OAuth before Phase 5 approval.' },
         { object: 'chrome', property: 'scripting', message: 'No dynamic script injection.' },
         { object: 'chrome', property: 'debugger', message: 'No debugger attachment.' },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "MemberExpression[object.property.name='permissions'][property.name!='contains']",
+          message: 'Access is never requested or changed, only checked.',
+        },
       ],
       'no-eval': 'error',
       'no-new-func': 'error',

@@ -58,6 +58,25 @@ export function markerFrom(
 /** What the address alone shows. It says what a page is about, never what it contains. */
 export type AddressKind = 'channel' | 'video' | 'other';
 
+/** Describes the address. Says nothing about what YouTube shows there. */
+export const ADDRESS_KIND: Record<AddressKind, string> = {
+  channel: 'Address of a channel page',
+  video: 'Address of a video page',
+  other: 'Address with no channel or video ID',
+};
+
+export function addressKindOf(context: Pick<StudioContext, 'channelId' | 'videoId'>): AddressKind {
+  return context.channelId ? 'channel' : context.videoId ? 'video' : 'other';
+}
+
+/** The address with its ID left out, so it can be shown and shared. Null if it names nothing. */
+export function routeOf(
+  context: Pick<StudioContext, 'channelId' | 'videoId' | 'section'>,
+): string | null {
+  const kind = addressKindOf(context);
+  return kind === 'other' ? null : `/${kind}/…${context.section ? `/${context.section}` : ''}`;
+}
+
 export interface StudioPage {
   addressKind: AddressKind;
   section: string | null;
@@ -72,7 +91,7 @@ export function describePage(
   context: Pick<StudioContext, 'channelId' | 'videoId' | 'section'>,
   registry: Pick<StudioRegistry, 'adapters' | 'evidence'> = STUDIO_REGISTRY,
 ): StudioPage {
-  const addressKind = context.channelId ? 'channel' : context.videoId ? 'video' : 'other';
+  const addressKind = addressKindOf(context);
   const usable = registry.adapters.filter(
     ({ manifest }) =>
       manifest.subject === addressKind &&

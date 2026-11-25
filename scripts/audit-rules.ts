@@ -43,6 +43,8 @@ const REQUIRED_FILES = [
 /** Every browser API each script may touch. Anything new must be looked at by a person. */
 const CHROME_APIS: Record<'background' | 'panel' | 'content', ReadonlySet<string>> = {
   background: new Set([
+    'permissions.contains',
+    'runtime.getManifest',
     'runtime.getPlatformInfo',
     'runtime.getURL',
     'runtime.id',

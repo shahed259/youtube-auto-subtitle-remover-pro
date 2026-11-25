@@ -1,6 +1,6 @@
 {
   "name": "youtube-subtitle-remover-pro",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Audit-first Chrome extension for identifying automatically generated YouTube subtitle tracks.",
   "type": "module",
@@ -19,8 +19,9 @@
     "test:coverage": "node scripts/run.ts vitest run --coverage",
     "e2e:install": "node scripts/run.ts playwright install chromium",
     "audit:build": "node scripts/audit.ts",
-    "e2e": "npm run build && npm run audit:build && node scripts/run.ts playwright test --project=e2e",
-    "perf": "npm run build && node scripts/run.ts playwright test --project=perf",
+    "build:test": "node scripts/build.ts --test && node scripts/audit.ts --test",
+    "e2e": "npm run build:test && node scripts/run.ts playwright test --project=e2e",
+    "perf": "npm run build:test && node scripts/run.ts playwright test --project=perf",
     "verify": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run e2e",
     "icons": "node scripts/icons.ts"
   },

@@ -9,7 +9,7 @@ import {
   type Worker,
 } from '@playwright/test';
 
-const dist = resolve(import.meta.dirname, '../../dist');
+const dist = resolve(import.meta.dirname, '../../test-dist');
 
 export interface Extension {
   context: BrowserContext;

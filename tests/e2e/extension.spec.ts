@@ -41,12 +41,12 @@ test('loads in Chrome, opens from the toolbar, and starts locked', async ({ ext 
   });
   await expect(ext.panel.getByText('Audit only')).toBeVisible();
   await expect(ext.panel.getByText('Removal locked')).toBeVisible();
-  await expect(ext.panel.getByText('The active tab is not YouTube Studio.')).toBeVisible();
+  await expect(ext.panel.getByText(/^YouTube Studio is not open\./)).toBeVisible();
   expect(ext.problems).toEqual([]);
 });
 
 test('bundles exactly one copy of React', () => {
-  const dir = resolve(import.meta.dirname, '../../dist/assets');
+  const dir = resolve(import.meta.dirname, '../../test-dist/assets');
   const code = readdirSync(dir)
     .filter((file) => file.endsWith('.js'))
     .map((file) => readFileSync(join(dir, file), 'utf8'))
@@ -57,7 +57,7 @@ test('bundles exactly one copy of React', () => {
 
 test('the built content script contains no network, cookie or page-changing code', () => {
   // Extension CSP does not apply to content scripts, so check the shipped file itself.
-  const code = readFileSync(resolve(import.meta.dirname, '../../dist/studio.js'), 'utf8');
+  const code = readFileSync(resolve(import.meta.dirname, '../../test-dist/studio.js'), 'utf8');
   expect(code).not.toMatch(
     /fetch|XMLHttpRequest|WebSocket|sendBeacon|cookie|localStorage|document\.|\.click\(|eval|Function\(/,
   );
@@ -164,16 +164,71 @@ test('reports Studio page context without altering the page', async ({ ext }) =>
   await studio.goto(`https://studio.youtube.com/channel/${channelId}/videos/upload`);
   await studio.bringToFront();
 
-  await expect(panel.getByText('Page detected')).toBeVisible();
-  await expect(panel.getByText('Identity unverified')).toBeVisible();
+  await expect(panel.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Address only', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Address of a channel page: \/channel\/…\/videos/)).toBeVisible();
+  await expect(panel.getByText('NOT VERIFIED', { exact: true })).toBeVisible();
+  // Not shown until asked for, so a screenshot does not name the channel.
+  await expect(panel.getByText(channelId)).toBeHidden();
+  await panel.getByRole('button', { name: 'Show ID in address' }).click();
   await expect(panel.getByText(channelId)).toBeVisible();
+  await panel.screenshot({ path: 'test-results/shots/studio-connected.png', fullPage: true });
   expect(await studio.evaluate(() => document.documentElement.outerHTML)).toBe(
     html.replace('<!doctype html>', ''),
   );
 
   // Studio is a single-page app: navigation does not reload the document.
   await studio.evaluate(() => history.pushState({}, '', '/video/abcdefghi_-/translations'));
+  await expect(panel.getByText(/Address of a video page: \/video\/…\/translations/)).toBeVisible();
   await expect(panel.getByText('abcdefghi_-')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});
+
+test('tells apart every way of not being connected to Studio', async ({ ext }) => {
+  const { context, panel, worker } = ext;
+  const check = panel.getByRole('button', { name: 'Check YouTube Studio connection' });
+  await expect(panel.getByText('Not connected', { exact: true })).toBeVisible();
+  await context.route('https://studio.youtube.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body>stand-in</body>' }),
+  );
+  const studio = await context.newPage();
+  await studio.goto('https://studio.youtube.com/');
+  await expect(panel.getByText(/Address with no channel or video ID/)).toBeVisible();
+
+  await panel.bringToFront();
+  await expect(panel.getByText(/open, but not in front/)).toBeVisible();
+  await studio.bringToFront();
+  await expect(panel.getByText('Connected', { exact: true })).toBeVisible();
+
+  // Stands in for Chrome's own switch, which a test cannot reach.
+  await worker.evaluate(() => {
+    chrome.permissions.contains = () => Promise.resolve(false);
+  });
+  await check.click();
+  await expect(panel.getByText(/Chrome is not letting this extension see/)).toBeVisible();
+  await expect(panel.getByText('Address only', { exact: true })).toBeHidden();
+  await panel.getByRole('button', { name: 'Open diagnostics' }).click();
+  await expect(panel.getByText('Blocked', { exact: true })).toBeVisible();
+  await panel.screenshot({ path: 'test-results/shots/studio-blocked.png', fullPage: true });
+});
+
+test('asks for a reload when the tab was open before the extension', async ({ ext }) => {
+  const { context, panel, worker } = ext;
+  await context.route('https://studio.youtube.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body>stand-in</body>' }),
+  );
+  const studio = await context.newPage();
+  await studio.goto('https://studio.youtube.com/');
+  await studio.bringToFront();
+  await expect(panel.getByText('Connected', { exact: true })).toBeVisible();
+  // As if no content script were there to answer.
+  await worker.evaluate(() => {
+    chrome.tabs.sendMessage = () => Promise.reject(new Error('Receiving end does not exist.'));
+  });
+  await panel.getByRole('button', { name: 'Check YouTube Studio connection' }).click();
+  await expect(panel.getByText(/Save any work there and reload the tab/)).toBeVisible();
+  await expect(panel.getByText('Address only', { exact: true })).toBeVisible();
+  await expect(panel.getByText('NOT VERIFIED', { exact: true })).toBeVisible();
 });
 
 test('has no detectable accessibility problems in any view', async ({ ext }) => {
