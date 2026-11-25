@@ -1,0 +1,63 @@
+# Dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+.cache/
+
+# Test artifacts
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Logs, temporary files and editor or system leftovers
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environment; the example file holds no values and is safe
+.env
+.env.*
+!.env.example
+
+# Private credentials, packed-extension signing keys and OAuth client secrets
+.npmrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.crx
+client_secret*.json
+credentials*.json
+service-account*.json
+token.json
+tokens.json
+
+# Browser sessions and network captures
+cookies.txt
+cookies*.json
+storage-state*.json
+storageState*.json
+user-data-dir/
+*.har
+*.trace
+
+# Captures of Studio pages: never committed, even sanitized
+evidence-inbox/
+
+# Local settings
+.claude/settings.local.json
+CLAUDE.local.md
+.vscode/
+.idea/

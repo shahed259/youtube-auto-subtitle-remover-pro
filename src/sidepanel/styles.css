@@ -1,0 +1,67 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-navy-950: #060917;
+  --color-navy-900: #0a0f22;
+  --color-navy-850: #0e142b;
+  --color-navy-800: #131a36;
+  --color-navy-700: #1d2648;
+  --color-navy-600: #2c3762;
+  --color-ink: #eef0fb;
+  --color-ink-soft: #b4bbd8;
+  --color-ink-mute: #8b94b8;
+  --color-violet-300: #c9bbff;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7544e8;
+  /* Categorical marks, validated for colour-vision deficiency on navy-850. */
+  --color-mark-asr: #9b6cff;
+  --color-mark-manual: #1f9ec4;
+  --color-mark-review: #c98500;
+  --color-ok: #4fd6a5;
+  --color-warn: #f3bd5b;
+  --color-danger: #ff7a85;
+  --font-sans:
+    'Segoe UI Variable Text', 'Segoe UI', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    min-width: 280px;
+    background: var(--color-navy-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-violet-400);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-navy-600) transparent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}

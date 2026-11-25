@@ -1,0 +1,8 @@
+dist
+coverage
+node_modules
+package-lock.json
+test-results
+playwright-report
+evidence-inbox
+CLAUDE.local.md

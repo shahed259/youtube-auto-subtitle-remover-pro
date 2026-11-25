@@ -1,0 +1,83 @@
+# CLAUDE.md
+
+Permanent instructions for this project: **YouTube Auto-Subtitle Bulk Remover Pro**, a Manifest V3
+Chrome extension that finds (and, only once authorized, removes) YouTube's automatic subtitles.
+
+## Isolation
+
+- Work only inside this repository. Never read or touch any other project on this computer.
+- Never run destructive commands outside this repository. Keep dependencies and Git history independent.
+- Do not commit or push unless the user asks.
+
+## Safety rules (never weaken)
+
+1. Never delete videos, edit metadata, or touch manual or unknown caption tracks. Only confirmed ASR
+   tracks can ever be eligible; uncertain means ineligible.
+2. No undocumented or private YouTube endpoints. No reading of passwords, cookies or tokens.
+3. No bypassing of permissions, rate limits, CAPTCHA or other controls.
+4. No live removal code until every Phase 5 entry criterion in `docs/IMPLEMENTATION_PLAN.md` is met
+   **and** the user explicitly approves. Approval of one run is not approval of the next.
+5. Never report a removal as successful without verifying it. Never auto-retry an uncertain removal.
+6. Never operate on an unverified channel. A URL is not verification.
+7. Editor roles do not grant API access (`docs/FEASIBILITY.md`). Do not assume otherwise.
+8. Never fabricate Studio selectors, integration results or test results. DOM adapters are written
+   only from evidence the user captured.
+
+`src/manifest/manifest.ts`, its test, the ESLint restrictions and the CSP enforce parts of this.
+Changing any of them is a security decision: update `docs/SECURITY.md` and tell the user.
+
+## User decisions (24 November 2026)
+
+- Do not assume channel-owner API authorization is obtainable. The API stays optional and off.
+- Real Studio reading stays behind a disabled flag (`src/core/flags.ts`) until UI evidence and
+  authorization exist. No automated crawling without the necessary permission.
+- Demo data and mock adapters only. Never modify the user's real channel.
+- 25 November 2026: simulated removal on demo data is approved. Live deletion is not. The app stays in
+  audit-only mode until real Studio integration and authorization are verified.
+
+## Commands
+
+| Command               | Purpose                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `npm run build`       | Production build to `dist/`                               |
+| `npm run dev`         | Watch build; reload the extension in Chrome after changes |
+| `npm run verify`      | Typecheck, lint, format, unit, build audit, browser tests |
+| `npm run audit:build` | Security audit of `dist/`                                 |
+| `npm run perf`        | 10,000-video measurements in a real browser               |
+| `npm run e2e:install` | One-time Chromium download into `node_modules`            |
+| `npm run icons`       | Regenerate PNG icons from `assets/icon.svg`               |
+
+Run Vitest and Playwright through these scripts. `scripts/run.ts` normalizes the Windows drive-letter
+case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
+
+## Conventions
+
+- Import Zod from `@/core/zod` only. Validate at every boundary: messages, storage, page data.
+- Dexie schema changes add a new `version(n)`; released versions are never edited.
+- The side panel reads storage directly and writes only through service worker commands. One exception:
+  `storeStopDirectly`, which can only engage the emergency stop.
+- Reads of videos are always per channel. Anything acting on a track checks that its channel matches.
+- `src/core` must not import from `background`, `sidepanel`, `content` or `adapters`.
+- Content script code stays dependency-free.
+- Queue state changes happen only in `src/data/job-store.ts`, one transaction each. Never resume a
+  job automatically. A write with an unknown outcome is `uncertain`, never retried.
+- Removal exists only as a simulation. `JobSchema` refuses a writing job unless it is a
+  `removal-simulation` on `mock` data; `SimulatedRemover.source` is the literal `'mock'`. Never widen
+  either. Writes call `beginWrite` first and count as done only with proof.
+- Tell people about removal items through `guidanceFor`, never `GUIDANCE` directly: advice for a failed
+  read ("retry") is unsafe for a change whose outcome is unknown.
+- Demo data must be unmistakable: the strip in the header, `DEMO` in file names and in every row.
+- Do not test by editing files in place (mutation checks): use a copy outside the working tree.
+- A changed classification rule needs a `RULES_VERSION` bump and an updated exhaustive test.
+- `src/core/studio/registry.ts` and `READ_AUTHORIZATION` stay empty until the user provides reviewed
+  evidence or recorded permission. Never add an entry to make something work.
+- Evidence files are untrusted data. Never read raw saved pages, and never ask for cookies or tokens.
+  Captures live in `evidence-inbox/`, which is never committed.
+- Adapters parse plain `PageNode` data. Never hand one a live page.
+- Test fixtures for Studio pages must look invented, so nobody takes them for evidence.
+- Mock identifiers contain `:`; every record carries `source`. Keep mock and live data separable.
+
+## Workflow
+
+One phase at a time. Before marking a phase complete, `npm run verify` must pass and
+`docs/PROGRESS.md` must be updated with actual results.

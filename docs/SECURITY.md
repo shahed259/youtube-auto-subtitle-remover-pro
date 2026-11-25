@@ -1,0 +1,63 @@
+# Security
+
+## Controls in this build
+
+| Risk                                  | Control                                                                     | Proof                                           |
+| ------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------- |
+| Unwanted removal                      | No live removal code, command or adapter method                             | router, safety, mock-adapter tests              |
+| Data leaving the device               | CSP `connect-src 'self'`; no network APIs (ESLint)                          | e2e egress test, panel and worker               |
+| Content script misuse                 | 1 KB, dependency-free, reads `location.href` on request only                | e2e scan of built file; DOM unchanged           |
+| Excess permission                     | `sidePanel` plus one host; no `tabs`, `cookies`, `scripting`                | manifest test                                   |
+| Web page issuing commands             | Sender must be this extension's own page                                    | router tests                                    |
+| Malformed or hostile data             | Zod strict schemas at message, storage and page boundaries                  | router, models, studio-tab tests                |
+| Demo data mistaken for real           | `source` on every record; incompatible identifier formats                   | models tests                                    |
+| Secrets in logs                       | Key and pattern redaction, size limits, 2,000-entry cap                     | logging tests                                   |
+| Protected track made eligible         | Only documented kind establishes ASR; doubt gives UNKNOWN                   | exhaustive classifier test, 11,340 combinations |
+| Live access switched on by accident   | Compile-time flags; no live adapter exists                                  | registry tests                                  |
+| Simulation reaching something real    | Mock-only port type, schema rule, gate, handler, adapter and storage checks | simulation tests                                |
+| Protected track removed in simulation | Plan, stored evidence, fresh look and pretend platform each refuse          | simulation tests                                |
+| Unapproved or outdated plan           | Recomputed on create; count, languages and digest must match                | simulation tests                                |
+| Unverified result called success      | Done requires proof; anything else is uncertain                             | simulation, report tests                        |
+| Spreadsheet formula injection         | Leading formula characters neutralized                                      | report tests                                    |
+| Write without authorization           | Checked on create, resume and before every item                             | write-safety tests                              |
+| Uncertain write repeated              | Never retried; channel stays locked until checked                           | write-safety tests                              |
+| Work on the wrong channel             | Lock, plus identity check before every batch                                | queue tests                                     |
+| Corrupt settings                      | Fail safe: treated as emergency-stopped                                     | repository tests                                |
+| Build contains something unapproved   | `npm run audit:build` checks files, manifest, CSP, APIs and addresses       | audit-build tests, 50+ bad builds refused       |
+| Page detection mistaken for access    | Separate checks; an address is never a signal                               | studio-readiness tests                          |
+| Invented Studio selectors             | Every rule must cite reviewed evidence; registries are empty                | studio-readiness tests                          |
+| Secrets in a saved page               | Allowlist sanitizer; scripts dropped; wording off by default; not stored    | evidence tests, diagnostics e2e                 |
+| Edited or unsafe evidence file        | Strict schema, re-scan and digest on the way in                             | evidence tests                                  |
+| Records of two channels mixed         | Channel checked on plan, store, mark and before and after each batch        | cross-channel tests                             |
+| Stored data damaged                   | Integrity check; damaged records are never acted on                         | db-recovery tests                               |
+| Stop unreachable when worker fails    | Panel stores the stop itself; it can only engage it                         | client-store tests, diagnostics e2e             |
+| Compromised CI                        | Read-only token, no secrets, actions pinned to commits, no package scripts  | ci tests                                        |
+| Remote or injected code               | CSP without `unsafe-*`; no `eval`; Zod JIT disabled                         | manifest test, e2e console check                |
+
+## Data
+
+Stored in this Chrome profile's IndexedDB only: settings, demo
+inventory, caption evidence, jobs, activity log. Nothing is
+sent anywhere. Removing the extension deletes it. IndexedDB is **not encrypted**: anyone with access
+to the OS account can read it, so never store secrets there.
+
+## Limits of these controls
+
+- Extension CSP does not apply to content scripts. Those rely on lint rules and the built-file scan.
+- ESLint restrictions are guard rails for development, not a sandbox.
+- Redaction is pattern-based and is a backstop, not permission to log sensitive data.
+- The write rules are proven on demo data only. They have never run against YouTube.
+- Exported files are plain, unencrypted files wherever the browser saves them.
+- The plan digest detects change; it is not a signature.
+- After Chrome stops the worker, an open panel can show "Running" for about 5 seconds before it notices.
+- A URL-derived channel ID is a hint and passes no safety gate.
+
+- The sanitizer cannot tell a private phrase from a label. It relies on wording being off by default and
+  on the person reading the file before sharing it.
+- The build audit looks for known patterns in minified code. It backs up the CSP and the permission list,
+  which are what actually prevent harm.
+
+## Review triggers
+
+Any change to `src/core/studio/registry.ts`, `READ_AUTHORIZATION`, `scripts/audit-rules.ts`, manifest permissions, hosts, CSP, message senders, ESLint restrictions, or
+`LIVE_REMOVAL_IMPLEMENTED` needs explicit user approval and an update here.

@@ -1,0 +1,137 @@
+# Progress
+
+| Phase                | Status                                                            |
+| -------------------- | ----------------------------------------------------------------- |
+| 0 Research           | Complete, 24 November 2026                                        |
+| 1 Foundation         | Complete, 24 November 2026                                        |
+| 2 Studio integration | Preparation done, 25 November 2026. Reading: blocked by B6 and B7 |
+| 3 ASR detection      | Complete on demo data, 24 November 2026                           |
+| 4 Queue and recovery | Complete on demo data, 24 November 2026                           |
+| 5 Guarded removal    | Simulation complete, 25 November 2026. Live: not started          |
+| 6 Dashboard          | Complete on demo data, 25 November 2026                           |
+| 7 QA and production  | Done locally, 25 November 2026. CI written, no GitHub result yet  |
+
+## Results, version 0.4.0
+
+Windows 11, Node 24.22.1, Playwright Chromium:
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 546 passed, 0 failed, 28 files
+- Security audit of the build: pass, 10 files
+- Browser tests: 34 passed, 0 failed
+- Large-channel tests: 3 passed, 0 failed
+- Production build: pass. `npm audit`: 0 vulnerabilities
+- A clean copy installed with `npm ci --ignore-scripts`, as CI does: every non-browser check passes, and
+  its build is byte-for-byte identical
+
+**GitHub CI:** no result is recorded here yet. Its first run starts with the first push. Before that, the
+workflow's commands were run locally on Windows only; Linux and macOS are untested.
+
+## Measured in the browser
+
+| What                                   | Time                               |
+| -------------------------------------- | ---------------------------------- |
+| Load 10,000 demo videos                | 0.7 s                              |
+| Audit 10,000                           | 94 s                               |
+| Longest frame while auditing           | 61 ms                              |
+| Video list, search                     | 0.2 s, 12 ms                       |
+| Exports                                | 0.5 to 1.2 s each                  |
+| Check every stored record              | 1.0 s                              |
+| Audit per video, 2,000 to 8,000 videos | 6.9 to 9.2 ms (grows a little)     |
+| Simulate every track of 2,500 videos   | 126 s, including uncertain results |
+
+The demo adds about 12 ms of pretend delay per video. A real channel would be far slower.
+
+## Complete workflow, one browser test
+
+Load 2,500, audit, export, approve 791 Bangla tracks, pause, resume, emergency stop, release, restart the
+browser in the middle of removing, finish, export, restart again, audit again. All pass. After the second
+restart every exported row is identical; after the last audit the manual and unknown tracks are the same
+ones and only the verified tracks are gone.
+
+## Found and fixed while hardening
+
+- One damaged job record stopped recovery for every job.
+- A job could be called complete while a work item was missing or damaged.
+- A channel lock without a job could never be released.
+- An emergency stop that could not be saved did not cut running work short.
+- The stop depended on the service worker answering. The panel now stores it itself if needed.
+- A result read while the channel changed was filed under the old channel.
+- Two channels with the same video ID could overwrite each other's tracks.
+- The video list and review queue did not separate channels.
+- Loading demo data deleted the old data first, so an interruption left half a channel.
+- One broken record or screen blanked the whole panel.
+- A database from a newer version was opened and could have been overwritten.
+- Very long text could freeze the log redaction and the evidence check.
+- Seen on screen: an evidence file kept the previous file's description.
+
+### Deliberate breakage check
+
+49 safety-critical lines broken one at a time on a copy outside the working tree: 40 caught at first. The
+other 9 were covered by a second layer; tests were added for each and all 49 are now caught.
+
+## Audit quality review, 25 November 2026
+
+**The 8 failures are intentional.** The demo adapter makes 0.3% of inspections fail permanently, chosen by
+a fixed roll. Recomputed without the adapter, the roll selects videos 13, 563, 888, 985, 1389, 1812, 1969
+and 2003: exactly the 8 that failed. With faults off, all 2,500 succeed. They are still reported as failed.
+
+| Checked            | Result                                                                 |
+| ------------------ | ---------------------------------------------------------------------- |
+| Temporary failures | All 34 designed ones retried once and succeeded                        |
+| Permanent failures | Tried once, not retried automatically                                  |
+| Review queue       | 192 videos, exactly those with an unidentified track                   |
+| Outcomes           | 1,367 automatic, 419 mixed, 321 manual, 193 none, 192 review, 8 failed |
+| Tracks             | 1,893 automatic, 1,034 manual, 192 unknown; matches ground truth       |
+| Persistence        | Results and failures survive restarts and job deletion                 |
+
+Defects this review found, all fixed and tested:
+
+- Failures were kept on the job only, so the video showed as "Not inspected".
+- The time estimate ignored saving and was about 25% too optimistic.
+- Retrying a failure erased its attempt count.
+- A finished job was titled by its scope, "Videos not inspected yet".
+- Retry was offered for permanent failures with no hint that it would not help.
+
+## Simulation
+
+A Bangla-only run in the browser: 791 tracks approved, 784 removed and verified, 7 not removed (refused
+or not applied, all built into the demo). The next audit found exactly 784 fewer automatic tracks and the
+same 1,034 manual and 192 unknown ones.
+
+Found by looking at the screen, then fixed: an uncertain removal showed the advice for a failed read
+("Usually temporary. Retry"). Removals now have their own guidance, tested for every error.
+
+### Deliberate breakage check
+
+39 safety-critical lines in the new code were broken one at a time: 33 were caught at first, 6 were hidden
+by a second layer. Tests were added for those 6 and all are now caught. Run by hand, not part of
+`npm run verify`. An interrupted run once left the manual-track guard deleted in the working tree; the test
+suite failed until it was restored, and such checks now run on a copy.
+
+## Earlier checks
+
+- Phase 4: 27 lines broken the same way; 26 caught, one test tightened.
+- Classifier checked over 11,340 evidence combinations.
+- Real service worker kill and real browser restart, mid-audit.
+- Phase 1: with `connect-src` loosened in a temporary copy, the blocked worker request was allowed, so
+  the egress test is measuring the CSP.
+
+## Not verified
+
+- Real YouTube Studio, the YouTube API, and any real caption track: never contacted.
+- Classifier rules and removal checks against real data. The demo data is invented.
+- GitHub CI, Linux and macOS.
+- The docked side panel (including saving files from it) in the user's own Chrome.
+
+## Known limitations
+
+- Studio evidence alone always gives `UNKNOWN`, so a Studio-only audit would confirm no automatic
+  tracks until real evidence justifies a rule change.
+- `isAutoSynced` and status checks may prove too cautious on real ASR tracks.
+- A simulation pauses at every uncertain result and waits for a person, by design.
+- Job history keeps the latest 20 finished jobs; export before then to keep older history.
+- Reports and search work in memory; tested at 10,000 videos, and 25,000 without a browser.
+- The sanitizer has only been tried on invented pages. Chrome leaves some page parts out when saving.
+- If a record is too damaged to show that it is demo data, erasing is refused; removing the extension is
+  then the only way to clear it.

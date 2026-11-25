@@ -1,0 +1,161 @@
+# Architecture
+
+```
+ YouTube Studio tab                 Extension (no network: CSP connect-src 'self')
++---------------------+   ask/reply  +--------------------+  commands  +------------------+
+| studio.js           |<------------>| Service worker     |<-----------| Side panel       |
+| reads URL only (P1) |              | router > services  |            | React + Zustand  |
++---------------------+              +---------+----------+            +--------+---------+
+                                               | all writes                     | live reads
+                                               v                                v
+                                     +------------------------------------------------+
+                                     | IndexedDB via Dexie repositories (Zod-checked) |
+                                     +------------------------------------------------+
+```
+
+## Components
+
+| #   | Component                       | Location                                                          | Status                            |
+| --- | ------------------------------- | ----------------------------------------------------------------- | --------------------------------- |
+| 1   | Service worker                  | `src/background`                                                  | Phase 1 done                      |
+| 2   | Studio content script           | `src/content/studio`                                              | Phase 1: address bar only         |
+| 3   | Studio DOM adapter              | `src/core/studio` (contract only)                                 | No adapter; blocked by B6/B7      |
+| 4   | Official API adapter (optional) | `src/adapters/youtube-api`                                        | Blocked by B1                     |
+| 5   | Video inventory engine          | `src/background/services.ts`                                      | Mock import done; live in Phase 2 |
+| 6   | ASR classification engine       | `src/core/classification`                                         | Phase 3 done                      |
+| 7   | Authorization and safety engine | `src/core/safety`                                                 | Phase 1: all gates, locked        |
+| 8   | Persistent queue engine         | `src/core/queue`, `src/data/job-store.ts`, `src/background/queue` | Phase 4 done                      |
+| 9   | Guarded removal engine          | `src/core/removal`, `simulation-handler.ts`                       | Simulation done; live not started |
+| 10  | Verification engine             | `simulation-handler.ts`                                           | Done for simulation               |
+| 11  | IndexedDB repository            | `src/data`                                                        | Phase 1 done                      |
+| 12  | Dashboard UI                    | `src/sidepanel`                                                   | Done for demo data                |
+| 13  | Reporting engine                | `src/core/reporting`                                              | Done: six reports, CSV and JSON   |
+| 14  | Logging and recovery            | `src/core/logging`, job store                                     | Phase 4 done                      |
+| 15  | Automated testing               | `tests`, `.github/workflows`                                      | Done; CI not yet run on GitHub    |
+| 16  | Evidence tools                  | `src/core/evidence`, `components/diagnostics`                     | Done; no real evidence yet        |
+| 17  | Maintenance                     | `src/data/maintenance.ts`                                         | Integrity check, erase            |
+
+Paths for unstarted components are planned and do not exist yet.
+
+## Decisions
+
+- **Three-pass Vite build, no extension plugin.** Each context needs a different module format, and a
+  50-line script is easier to audit than a plugin that rewrites the manifest.
+- **Read-only port.** `StudioReadAdapter` has no write methods. Removal will be a separate port, so
+  audit code can never hold a write capability.
+- **Panel reads, worker writes.** Live queries keep every open panel in sync; one writer keeps
+  invariants in one place.
+- **Emergency stop is stored, not in memory.** Chrome stops service workers freely. Work re-checks it
+  before every batch, and unreadable settings are treated as stopped.
+- **Observation is separate from classification.** Adapters record what they saw; Phase 3 decides.
+
+## Classification (Phase 3)
+
+| Evidence                                                           | Verdict                          |
+| ------------------------------------------------------------------ | -------------------------------- |
+| `trackKind` is ASR, nothing contradicts it                         | `ASR`                            |
+| `trackKind` is standard or forced, nothing contradicts it          | `MANUAL`                         |
+| Kind missing, unrecognized, or a Studio marking alone              | `UNKNOWN`                        |
+| ASR, but credited to the creator, synced on upload, or not serving | `UNKNOWN`                        |
+| Manual, but named or marked automatic                              | `UNKNOWN`                        |
+| Reported for another video, or twice with different details        | `UNKNOWN`                        |
+| Any entry unreadable                                               | Inspection fails, nothing stored |
+
+Language, label and position never establish a verdict. `eligible` also requires a known language. It
+is a record of evidence, **not** permission to remove anything. Raw evidence and the rules version are
+stored with every verdict.
+
+## Queue (Phase 4)
+
+```
+job:   running <-> paused -> completed | cancelled
+item:  pending -> in-flight -> done | failed | skipped | uncertain | cancelled
+                  in-flight -> retry-wait -> in-flight
+```
+
+1. **Confirm** the adapter is on the locked channel.
+2. **Claim** a batch in one transaction, which also checks the emergency stop and the channel lock.
+3. **Run** attempts with a timeout and an abort signal.
+4. **Confirm again.** If the channel is no longer the right one, reads are thrown away and changes become
+   uncertain.
+5. **Commit** results, item states, counts and checkpoint in one transaction. Each attempt has an id;
+   results from any other attempt are discarded.
+6. When drained, **reconcile** finished items with stored results, check that every item is accounted
+   for, then complete.
+
+| Event                      | Read job                       | Write job (none exists)         |
+| -------------------------- | ------------------------------ | ------------------------------- |
+| Transient error or timeout | Retry, up to 4 attempts        | Uncertain; pause                |
+| Permanent error            | Failed; can be retried by hand | Failed; never retried           |
+| Refused or rate limited    | Job pauses, no attempt used    | Uncertain; pause                |
+| Ten failures in a row      | Job pauses                     | Job pauses                      |
+| Worker or browser stops    | Item returns to the queue      | Uncertain; channel stays locked |
+| Emergency stop or cancel   | Item released                  | Uncertain if it had started     |
+
+After any interruption the job is paused and a person resumes it. While a job runs, the worker keeps
+itself awake with a documented API call every 20 seconds, and an open panel checks in every 5 seconds.
+Neither needs an extra permission.
+
+## Simulated removal
+
+The pretend platform (`simRemovals`) is separate from the job's own records, so results are read back
+rather than assumed. One item is one track, and one item runs at a time.
+
+1. **Plan** (`buildPlan`, pure). Each track is a target or is excluded for one stated reason. A video
+   with any unidentified track is excluded whole.
+2. **Approve.** The panel shows the plan; the worker rebuilds it and refuses any difference.
+3. **Check.** Stored evidence again, then a fresh look that must agree and be unchanged. Otherwise the
+   item is `skipped`.
+4. **Begin.** `beginWrite` re-checks stop, job, lock and attempt, and stores that a write is starting,
+   in one transaction. A crash before this point costs nothing; after it, the item is `uncertain`.
+5. **Remove** on the pretend platform, which also refuses anything that is not automatic.
+6. **Verify.** The track must be gone and every other track identical. Still there or unreadable:
+   `uncertain`, pause. Another track changed: `uncertain`, hard stop.
+
+Uncertain items are settled by looking ("Check results"). If looking cannot settle them, a person can
+accept them as unresolved; they are recorded as outcome unknown, never as removed.
+
+Every step is appended to `operations` in the same transaction as the change it describes.
+
+## Studio readiness
+
+Seeing a page and having verified access to a channel are separate, and only the first can happen today.
+
+| Layer                       | What it does now                                                    |
+| --------------------------- | ------------------------------------------------------------------- |
+| `connection.ts`             | Says whether a Studio tab answers. Address only                     |
+| `registry.ts`               | Verified evidence, readers and indicators: all empty                |
+| `contract.ts`               | What a reader must satisfy; every rule must cite reviewed evidence  |
+| `identity.ts`               | Two independent signals plus the user's confirmation, per page view |
+| `readiness.ts`              | All checks must be OK; today `liveReadAllowed` is always false      |
+| `core/evidence/sanitize.ts` | Keeps page structure; removes everything not known to be harmless   |
+| `core/evidence/inspect.ts`  | Describes and compares captures; its results reach nothing else     |
+
+- **Adapters get plain data.** `StudioDomAdapter.parse` receives a frozen `PageNode`, never a live page, so
+  there is nothing to click or change.
+- **Versioned.** A changed rule is a new version. Two different readers for one page means none is used.
+- **No guesses.** Page types come from a verified reader only. An address section is shown, not interpreted.
+- **Indicators.** `markerFrom` returns `null` unless reviewed evidence backs the indicator. Even then a
+  Studio marker alone gives `UNKNOWN` until a reviewed `RULES_VERSION` change.
+
+## Damage and failure
+
+| Event                              | What happens                                                        |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| Storage fails during any change    | The whole change is undone; a running job pauses                    |
+| A job record is damaged            | Other jobs recover; nothing new can start until it is dealt with    |
+| A work item is missing or damaged  | The job pauses instead of claiming to be complete                   |
+| A lock has no job                  | Released at start                                                   |
+| A track contradicts its evidence   | Never planned                                                       |
+| The database is from a newer build | Not opened, so it cannot be overwritten                             |
+| A screen fails                     | That screen shows an error; the stop and other screens keep working |
+| The worker does not answer a stop  | The panel stores the stop itself; work re-reads it before acting    |
+
+Diagnostics, **Stored data** checks every record and can erase demo data. Erasing is refused if any record
+is not clearly demo data.
+
+## Failures belong to the video
+
+A failed inspection is stored on the video (`auditError`) with its cause and total attempts, so it
+survives job deletion and is never shown as "not inspected". A later success clears it. A failed
+re-audit keeps the earlier result but marks it and blocks simulation for that video.
