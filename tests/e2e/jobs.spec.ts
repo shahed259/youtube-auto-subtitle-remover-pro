@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, killWorker, test } from './fixtures';
+import { expectHalted, expectNoNewBatch } from './helpers';
 
 const tab = (page: Page, name: string) =>
   (name === 'Settings' ? page : page.getByRole('navigation', { name: 'Main' })).getByRole(
@@ -25,6 +26,9 @@ async function finish(panel: Page) {
     timeout: 60_000,
   });
 }
+
+/** Videos an audit hands out at a time. */
+const AUDIT_BATCH = 50;
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -70,11 +74,11 @@ test('pauses, resumes and cancels', async ({ ext }) => {
   await startAudit(panel);
   await button(panel, 'Pause').click();
   await expect(panel.getByText('Paused by you.')).toBeVisible();
-  await panel.waitForTimeout(300); // Lets the last batch be recorded.
+  const halted = await expectHalted(panel, AUDIT_BATCH);
   const paused = await settled(panel);
-  await panel.waitForTimeout(1_000);
-  expect(await settled(panel)).toBe(paused);
   expect(paused).toBeLessThan(2_500);
+  await panel.waitForTimeout(1_000); // Only gives a mistake time to show; nothing depends on it.
+  await expectNoNewBatch(panel, halted);
 
   await button(panel, 'Resume').click();
   await expect.poll(() => settled(panel)).toBeGreaterThan(paused);
@@ -91,15 +95,15 @@ test('emergency stop halts a running audit until released and resumed', async ({
   await startAudit(panel);
   await panel.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(panel.getByText(/Halted by the emergency stop/)).toBeVisible();
-  const halted = await settled(panel);
   await expect(button(panel, 'Resume')).toBeDisabled();
+  const halted = await expectHalted(panel, AUDIT_BATCH);
   await panel.waitForTimeout(800);
-  expect(await settled(panel)).toBe(halted);
+  await expectNoNewBatch(panel, halted);
 
   await button(panel, 'Release').click();
   await button(panel, 'Confirm release').click();
   await panel.waitForTimeout(800);
-  expect(await settled(panel)).toBe(halted);
+  await expectNoNewBatch(panel, halted); // Releasing resumes nothing.
   await button(panel, 'Resume').click();
   await finish(panel);
 });
@@ -125,13 +129,14 @@ test('a job survives closing and reopening the browser', async ({ ext, restartBr
   const { panel } = await restartBrowser();
   await tab(panel, 'Jobs').click();
   await expect(panel.getByText(/Nothing was lost; resume when ready/)).toBeVisible();
+  const held = await expectHalted(panel, AUDIT_BATCH);
   const before = await settled(panel);
   expect(before).toBeGreaterThan(0);
   expect(before).toBeLessThan(2_500);
 
   // Nothing resumes by itself.
   await panel.waitForTimeout(1_000);
-  expect(await settled(panel)).toBe(before);
+  await expectNoNewBatch(panel, held);
   await button(panel, 'Resume').click();
   await finish(panel);
 });

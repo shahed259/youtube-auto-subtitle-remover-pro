@@ -9,14 +9,14 @@
 | 4 Queue and recovery | Complete on demo data, 24 November 2026                           |
 | 5 Guarded removal    | Simulation complete, 25 November 2026. Live: not started          |
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
-| 7 QA and production  | Done locally, 25 November 2026. CI written, no GitHub result yet  |
+| 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
 ## Results, version 0.4.0
 
 Windows 11, Node 24.22.1, Playwright Chromium:
 
 - Typecheck, lint (zero warnings) and format check: pass
-- Unit and integration tests: 546 passed, 0 failed, 28 files
+- Unit and integration tests: 551 passed, 0 failed, 29 files
 - Security audit of the build: pass, 10 files
 - Browser tests: 34 passed, 0 failed
 - Large-channel tests: 3 passed, 0 failed
@@ -24,8 +24,17 @@ Windows 11, Node 24.22.1, Playwright Chromium:
 - A clean copy installed with `npm ci --ignore-scripts`, as CI does: every non-browser check passes, and
   its build is byte-for-byte identical
 
-**GitHub CI:** no result is recorded here yet. Its first run starts with the first push. Before that, the
-workflow's commands were run locally on Windows only; Linux and macOS are untested.
+**GitHub CI:** each run's result is on the repository's Actions page, which is the only current source.
+
+- First run (commit `c9d47c6`): everything passed on Linux and macOS. On Windows one of 34 browser tests
+  failed, so the package job was skipped.
+- Cause: the test, not the queue. It gave the batch in progress 300 ms to end after Pause, and the runner
+  took longer. Delaying that step by 600 ms in a copy reproduced the same numbers (49, then 98).
+- Fix: no check of Pause or Stop depends on elapsed time any more. `tests/unit/pause.test.ts` pauses an
+  audit and a writing job at every point of a run. Browser tests compare stored records, and the
+  append-only checkpoints show a batch that ran between two looks.
+- Nine ways of breaking Pause were tried in a copy: eight were caught. The ninth removed an early exit
+  that repeats the check in `claim`, so no work was handed out.
 
 ## Measured in the browser
 
@@ -121,7 +130,6 @@ suite failed until it was restored, and such checks now run on a copy.
 
 - Real YouTube Studio, the YouTube API, and any real caption track: never contacted.
 - Classifier rules and removal checks against real data. The demo data is invented.
-- GitHub CI, Linux and macOS.
 - The docked side panel (including saving files from it) in the user's own Chrome.
 
 ## Known limitations

@@ -67,6 +67,8 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
 - Tell people about removal items through `guidanceFor`, never `GUIDANCE` directly: advice for a failed
   read ("retry") is unsafe for a change whose outcome is unknown.
 - Demo data must be unmistakable: the strip in the header, `DEMO` in file names and in every row.
+- Tests wait for a recorded state, never for an amount of time. Pause and Stop are checked with
+  `expectHalted` and `expectNoNewBatch`.
 - Do not test by editing files in place (mutation checks): use a copy outside the working tree.
 - A changed classification rule needs a `RULES_VERSION` bump and an updated exhaustive test.
 - `src/core/studio/registry.ts` and `READ_AUTHORIZATION` stay empty until the user provides reviewed

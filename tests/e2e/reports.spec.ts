@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, killWorker, test, type Extension } from './fixtures';
+import { expectHalted, expectNoNewBatch } from './helpers';
 
 const nav = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click();
@@ -160,14 +161,16 @@ test('a simulation can be paused, stopped, interrupted and cancelled safely', as
 
   await button(panel, 'Pause').click();
   await expect(panel.getByText('Paused by you.')).toBeVisible();
+  await expectHalted(panel, 1);
   await button(panel, 'Resume').click();
   await expect(panel.getByText('Removal simulation running')).toBeVisible();
 
   await button(panel, 'Stop').click();
   await expect(panel.getByText('Emergency stop is engaged.')).toBeVisible();
+  const record = await expectHalted(panel, 1);
   const halted = await settled(panel);
   await panel.waitForTimeout(700);
-  expect(await settled(panel)).toBe(halted);
+  await expectNoNewBatch(panel, record);
   await button(panel, 'Release').click();
   await button(panel, 'Confirm release').click();
   // If the stop landed mid-removal the item is uncertain and must be checked first.

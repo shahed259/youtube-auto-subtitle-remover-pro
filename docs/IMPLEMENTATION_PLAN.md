@@ -97,5 +97,5 @@ Live: nothing started.
 - [x] Database recovery, cross-channel and error-handling tests
 - [x] Security audit of the built extension
 - [x] GitHub Actions workflow written for Linux, Windows and macOS
-- [ ] GitHub Actions run and passing (needs a GitHub repository)
+- [x] GitHub Actions running (results: PROGRESS.md and the Actions page)
 - [ ] Branding review (B8)

@@ -31,7 +31,7 @@
 | 12  | Dashboard UI                    | `src/sidepanel`                                                   | Done for demo data                |
 | 13  | Reporting engine                | `src/core/reporting`                                              | Done: six reports, CSV and JSON   |
 | 14  | Logging and recovery            | `src/core/logging`, job store                                     | Phase 4 done                      |
-| 15  | Automated testing               | `tests`, `.github/workflows`                                      | Done; CI not yet run on GitHub    |
+| 15  | Automated testing               | `tests`, `.github/workflows`                                      | Done; CI runs on GitHub           |
 | 16  | Evidence tools                  | `src/core/evidence`, `components/diagnostics`                     | Done; no real evidence yet        |
 | 17  | Maintenance                     | `src/data/maintenance.ts`                                         | Integrity check, erase            |
 

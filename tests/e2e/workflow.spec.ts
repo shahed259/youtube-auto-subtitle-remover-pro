@@ -2,6 +2,8 @@ import { expect, test } from './fixtures';
 import {
   button,
   download,
+  expectHalted,
+  expectNoNewBatch,
   finishSimulation,
   nav,
   openDiagnostics,
@@ -71,10 +73,10 @@ test('the complete mock workflow, from loading to a verified restart', async ({
   await step('pause holds still, resume continues', async () => {
     await button(panel, 'Pause').click();
     await expect(panel.getByText('Paused by you.')).toBeVisible();
-    await panel.waitForTimeout(300);
+    const record = await expectHalted(panel, 1);
     const paused = await settled(panel);
     await panel.waitForTimeout(800);
-    expect(await settled(panel)).toBe(paused);
+    await expectNoNewBatch(panel, record);
     await button(panel, 'Resume').click();
     await expect.poll(() => settled(panel)).toBeGreaterThan(paused);
   });
@@ -82,15 +84,15 @@ test('the complete mock workflow, from loading to a verified restart', async ({
   await step('emergency stop halts at once and stays on until released', async () => {
     await button(panel, 'Stop').click();
     await expect(panel.getByText('Emergency stop is engaged.')).toBeVisible();
-    await panel.waitForTimeout(300);
+    const record = await expectHalted(panel, 1);
     const halted = await settled(panel);
     await panel.waitForTimeout(800);
-    expect(await settled(panel)).toBe(halted);
+    await expectNoNewBatch(panel, record);
     await button(panel, 'Release').click();
     await button(panel, 'Confirm release').click();
     await expect(panel.getByText('Emergency stop is engaged.')).toBeHidden();
     await panel.waitForTimeout(500);
-    expect(await settled(panel)).toBe(halted); // Releasing resumes nothing.
+    await expectNoNewBatch(panel, record); // Releasing resumes nothing.
     if (await button(panel, 'Check results').isVisible()) {
       await button(panel, 'Check results').click();
     }
@@ -103,9 +105,9 @@ test('the complete mock workflow, from loading to a verified restart', async ({
     ({ panel } = await restartBrowser());
     await nav(panel, 'Jobs');
     await expect(panel.getByText('Removal simulation paused')).toBeVisible();
-    const held = await settled(panel);
+    const record = await expectHalted(panel, 1);
     await panel.waitForTimeout(800);
-    expect(await settled(panel)).toBe(held);
+    await expectNoNewBatch(panel, record);
     if (await button(panel, 'Check results').isVisible()) {
       await button(panel, 'Check results').click();
     }
