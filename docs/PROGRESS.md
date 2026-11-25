@@ -16,7 +16,7 @@
 Windows 11, Node 24.22.1, Playwright Chromium:
 
 - Typecheck, lint (zero warnings) and format check: pass
-- Unit and integration tests: 551 passed, 0 failed, 29 files
+- Unit and integration tests: 552 passed, 0 failed, 29 files
 - Security audit of the build: pass, 10 files
 - Browser tests: 34 passed, 0 failed
 - Large-channel tests: 3 passed, 0 failed
@@ -35,6 +35,12 @@ Windows 11, Node 24.22.1, Playwright Chromium:
   append-only checkpoints show a batch that ran between two looks.
 - Nine ways of breaking Pause were tried in a copy: eight were caught. The ninth removed an early exit
   that repeats the check in `claim`, so no work was handed out.
+- Second run (commit `867199e`): all browser tests passed on all three systems. On Windows one of 551 unit
+  tests failed. It gave a write attempt 5 ms, which ran out while the start was still being saved. The
+  engine did the safe thing: nothing was written and the item became uncertain.
+- Fix: time limits in write tests now run out when the test says so, and that case has its own test. With
+  every storage change delayed in a copy, the old test failed the same way and all 144 queue-related
+  tests passed three times.
 
 ## Measured in the browser
 

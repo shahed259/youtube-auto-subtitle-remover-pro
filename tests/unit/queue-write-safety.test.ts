@@ -4,7 +4,7 @@ import type { JobHandler } from '@/background/queue/engine';
 import { AdapterError } from '@/core/domain/adapter-error';
 import { evaluateSafety } from '@/core/safety/gates';
 import type { ReconcileAnswer } from '@/data/job-store';
-import { rig, until } from './helpers/queue';
+import { manualTimeout, rig, until } from './helpers/queue';
 
 /**
  * This stand-in only counts calls. It proves the rules every writing job must obey, separately from
@@ -105,13 +105,37 @@ describe('write rules', () => {
   });
 
   it('treats a timeout as uncertain', async () => {
+    const { timeoutMs, expire } = manualTimeout();
     const write = fakeWrite(never);
-    const r = await rig({ handler: write.handler, deps: { ...allowed, timeoutMs: 5 } });
+    const r = await rig({ handler: write.handler, deps: { ...allowed, timeoutMs } });
     const { jobId } = await r.start();
+    await until(() => write.calls.length === 1);
+    await expire();
     await r.engine.idle();
     const job = await r.store.require(jobId);
     expect(job).toMatchObject({ pauseReason: 'needs-reconciliation', counts: { uncertain: 1 } });
     expect(write.calls).toHaveLength(1);
+  });
+
+  it('does not write if time runs out while the start is being recorded, but is uncertain', async () => {
+    const { timeoutMs, expire } = manualTimeout();
+    const write = fakeWrite();
+    const r = await rig({ handler: write.handler, deps: { ...allowed, timeoutMs } });
+    const beginWrite = r.store.beginWrite.bind(r.store);
+    let recorded = false;
+    vi.spyOn(r.store, 'beginWrite').mockImplementation(async (...args) => {
+      recorded = await beginWrite(...args);
+      await expire();
+      return recorded;
+    });
+    const { jobId } = await r.start();
+    await r.engine.idle();
+    expect(recorded).toBe(true);
+    expect(write.calls).toEqual([]);
+    expect(await r.store.require(jobId)).toMatchObject({
+      pauseReason: 'needs-reconciliation',
+      counts: { uncertain: 1, done: 0, pending: 19 },
+    });
   });
 
   it('treats a crash mid-write as uncertain and keeps the channel locked', async () => {
@@ -172,20 +196,31 @@ describe('write rules', () => {
 
 describe('an attempt that was given up on', () => {
   it('cannot act, even if it asks at the very last moment', async () => {
+    const { timeoutMs, expire } = manualTimeout();
     let acted = 0;
+    let listening = false;
+    const asked: Promise<void>[] = [];
     const handler: JobHandler = {
       ...fakeWrite().handler,
       run: ({ signal, beginWrite }) =>
         new Promise((_resolve, reject) => {
           signal.addEventListener('abort', () => {
-            beginWrite().then(() => (acted += 1), reject);
+            asked.push(
+              beginWrite().then(() => {
+                acted += 1;
+              }, reject),
+            );
           });
+          listening = true;
         }),
     };
-    const r = await rig({ size: 1, handler, deps: { ...allowed, timeoutMs: 5 } });
+    const r = await rig({ size: 1, handler, deps: { ...allowed, timeoutMs } });
     const { jobId } = await r.start();
+    await until(() => listening);
+    await expire();
     await r.engine.idle();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toHaveLength(1);
+    await Promise.all(asked);
     expect(acted).toBe(0);
     expect((await r.store.require(jobId)).counts.done).toBe(0);
   });

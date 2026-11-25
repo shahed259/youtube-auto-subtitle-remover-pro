@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { MockStudioAdapter } from '@/adapters/mock/mock-studio-adapter';
 import { createAuditHandler } from '@/background/queue/audit-handler';
 import { QueueEngine, type EngineDeps, type JobHandler } from '@/background/queue/engine';
@@ -143,6 +144,25 @@ export function gate() {
   let open: () => void = () => undefined;
   const opened = new Promise<void>((resolve) => (open = resolve));
   return { opened, open };
+}
+
+/** An attempt time limit that runs out when the test says so, not when the computer is slow. */
+export function manualTimeout() {
+  const timeoutMs = 86_400_123; // Recognizable, and never reached by itself.
+  const real = globalThis.setTimeout;
+  const due: (() => void)[] = [];
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+    if (ms !== timeoutMs) return real(run, ms);
+    due.push(run);
+    return undefined;
+  }) as typeof setTimeout);
+  /** Runs out now, and returns once everything that follows from it at once has happened. */
+  const expire = async () => {
+    if (due.length === 0) throw new Error('No attempt is being timed.');
+    for (const run of due.splice(0)) run();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { timeoutMs, expire };
 }
 
 export async function until(check: () => boolean | Promise<boolean>): Promise<void> {
