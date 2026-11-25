@@ -3,6 +3,10 @@
 What to collect from your own YouTube Studio account before any real integration can be written. Until
 then every Studio check in the extension shows **NOT VERIFIED**.
 
+**Start with a written record and a cleaned screenshot** ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md), Stage 2). They
+need no saved page. "Sanitized file" below means page structure, which is **on hold** until you and the owner
+decide on it.
+
 Collecting this does not change your channel. You only look, take screenshots and save pages by hand.
 
 ## Before you start
@@ -68,7 +72,7 @@ you may not find it. That is worth reporting.
 In Studio, change the display language (profile picture, then **Language**), repeat captures 1 to 3, and
 change it back. This shows which parts do not depend on English wording.
 
-## How to make a sanitized file
+## How to make a sanitized file (on hold)
 
 A saved Studio page contains far more than you can see, **including codes that keep you signed in**.
 
@@ -76,14 +80,14 @@ A saved Studio page contains far more than you can see, **including codes that k
 
 1. On the page, press `Ctrl+S` (`Cmd+S` on a Mac) and choose **Webpage, Complete**. "HTML only" does not
    contain the list you see.
-2. Open the extension, then **Overview → Open diagnostics → Evidence**.
+2. Open the extension, then **Overview → Open diagnostics → Evidence → Page structure (on hold)**.
 3. Type your private words, one per line: names, email, channel name, handle, video title. Then choose the
    saved `.html` file. Both stay on your device and are not stored. Private words and IDs **left** must be 0,
    or no file can be made.
 4. Under **Wording to keep**, tick only labels made by YouTube, such as a status or a column heading.
    Never tick titles, names or anything you wrote. If unsure, leave it out.
 5. Choose what the page shows, the Studio language (`en` for English, `bn` for Bangla) and the date.
-6. Click **Save sanitized file**.
+6. Click **Review file**, read every word listed, tick both statements, then **Save sanitized file**.
 7. Open the saved `.json` file in Notepad and read it. If you see anything private, delete it and tell
    me what got through.
 8. **Delete the saved page** and the folder of the same name next to it, then empty the Recycle Bin.
@@ -95,6 +99,9 @@ off by default and you read the file yourself. Parts of a page that Chrome
 does not include when saving will be missing; the screenshots cover those.
 
 ## How to clean a screenshot
+
+Use **3. Clean a screenshot** in the Evidence tab. It works the safe way round: everything is covered until you
+uncover it, the covered parts are never copied, and file details are not carried over. By hand, if you must:
 
 1. **Crop first.** Leave out the address bar, bookmarks, other tabs, notifications and the taskbar.
 2. **Cover, do not blur.** Draw a solid filled box in Paint. Blur, pixelation and highlighter can be undone.

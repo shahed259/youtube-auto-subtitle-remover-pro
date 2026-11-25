@@ -98,12 +98,37 @@ This is an engineering reading of the policies, not legal advice.
 
 B1 or B2 **and** B3 are required before live removal work starts.
 
+## Permission review, 25 November 2026
+
+Read again for Stage 2, on the pages linked above. Nothing has changed, and no permission is recorded.
+
+| Question                                             | What the official page says                                           | Consequence                                           |
+| ---------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------- |
+| Can Editor or Editor (Limited) use the API?          | Invited users can't access "YouTube APIs"                             | Owner consent (B1) is the only API route              |
+| May a program read Studio?                           | Automated means need "YouTube's prior written permission"             | Stays off (B7)                                        |
+| May pages be scraped or undocumented APIs used?      | Developer Policies III.E.6 and III.D.7: no                            | Never built                                           |
+| What documents an automatic track?                   | `trackKind` `ASR`: "generated using automatic speech recognition"     | The only confirming evidence in the classifier        |
+| How does Studio mark an automatic or processing one? | Not stated in either Help page                                        | No wording is assumed                                 |
+| Is the list from `captions.list` complete?           | The documented response has `kind`, `etag` and `items`, and no paging | Basis for `NO_CAPTIONS`; confirm on the first API run |
+| Can the API delete an automatic track?               | Not stated                                                            | B3 stands                                             |
+
+A person looking at a page they may open, and writing down what they see, is not automated access. This is an
+engineering reading, not legal advice. Screenshots and records of the channel still need the owner's agreement.
+
+Help says that for automatic captions one selects "Duplicate and edit". That describes an action and is not a
+documented marking, so it is not evidence of a track's kind.
+
 ## User decisions, 24 November 2026
 
 - **B1:** owner authorization must not be assumed. The API adapter stays optional, unbuilt and off.
 - **B7:** real Studio reading is wanted eventually, using only authorized, policy-compliant,
   read-only methods. Until evidence (B6) and authorization exist it stays off; the extension reads
   the address bar only.
+
+## User decision, 25 November 2026
+
+- **B1:** channel-owner authorization for the official API has not been confirmed. The API stays unbuilt and
+  off until it is. Real deletion stays off.
 
 ## Recommended route
 

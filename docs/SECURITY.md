@@ -33,6 +33,11 @@
 | Secrets in a saved page               | Allowlist sanitizer; scripts dropped; wording off by default; not stored     | evidence tests, diagnostics e2e                 |
 | IDs that do not look like IDs         | IDs in the page's links and code banned exactly; other words must look real  | evidence tests, random IDs                      |
 | Names the tool cannot know            | Private words banned, then checked in the result; no file if any is left     | evidence tests, diagnostics e2e                 |
+| Private detail left in a screenshot   | All covered until uncovered; rest never copied; new file, no file details    | evidence e2e, every pixel checked               |
+| Evidence saved without being read     | Contents shown, every statement ticked; any change asks again                | evidence and diagnostics e2e                    |
+| A person's account taken as proof     | Records reach no registry; people and pages can only give UNKNOWN            | caption-status, observation tests               |
+| Empty or failed reading called empty  | `NO_CAPTIONS` only from a complete, documented, empty list                   | caption-status tests                            |
+| Evidence committed by accident        | Evidence files, saved pages, pictures and archives ignored by Git            | observation test                                |
 | Reporting a failed capture            | Pilot report: numbers only, made even when the page is refused               | evidence tests, diagnostics e2e                 |
 | Edited or unsafe evidence file        | Strict schema, re-scan and digest on the way in                              | evidence tests                                  |
 | Records of two channels mixed         | Channel checked on plan, store, mark and before and after each batch         | cross-channel tests                             |
@@ -61,6 +66,9 @@ to the OS account can read it, so never store secrets there.
 
 - The sanitizer cannot tell a private phrase from a label. It relies on wording being off by default and
   on the person reading the file before sharing it.
+- The screenshot cleaner cannot read a picture. Whatever the person uncovers is in the file.
+- A record contains what the person typed. Private details they did not list, and that have no known shape, are
+  caught only by their own reading.
 - The build audit looks for known patterns in minified code. It backs up the CSP and the permission list,
   which are what actually prevent harm.
 

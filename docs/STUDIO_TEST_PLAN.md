@@ -31,16 +31,26 @@ anything from developer tools.
 Built in 0.5.0, corrected in 0.5.1, unchanged since. The extension reads the tab's address only. Nothing is
 saved from Studio.
 
-**Results so far**, as reported by the user from their own Chrome on 25 November 2026:
+**Results.** Two kinds, never mixed:
 
-| Test | Result                                                                                                                                                                                                                |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A    | Not reported on its own                                                                                                                                                                                               |
-| B    | **Passed.** Confirmed: Studio tab, host permission, content script registered, content script connected after refreshing Studio, page address. Not reported: the route line, build, and the NOT VERIFIED and Off rows |
-| C    | Not reported                                                                                                                                                                                                          |
-| D    | Not reported                                                                                                                                                                                                          |
-| E    | Not reported                                                                                                                                                                                                          |
-| F    | Not reported                                                                                                                                                                                                          |
+- **User-reported:** what the user saw in their own Chrome with their own Studio. Nobody else has seen it.
+- **Automated:** what tests prove in Chromium, on blank stand-in pages. They never open the real Studio.
+
+| Test | User-reported, real Studio           | Automated, stand-in pages (`tests/e2e/connection.spec.ts`)                          |
+| ---- | ------------------------------------ | ----------------------------------------------------------------------------------- |
+| A    | **USER-REPORTED PASS**, 25 Nov. 2026 | A tab open before a reload is reported, with what to do                             |
+| B    | **USER-REPORTED PASS**, 25 Nov. 2026 | All six browser rows OK, nothing else changes                                       |
+| C    | **USER-REPORTED PASS**, 25 Nov. 2026 | The route follows a change of address without a reload                              |
+| D    | **USER-REPORTED PASS**, 25 Nov. 2026 | Refresh, another tab in front, no Studio tab                                        |
+| E    | **USER-REPORTED PASS**, 25 Nov. 2026 | A stopped background is woken and asked again                                       |
+| F    | **USER-REPORTED PASS**, 25 Nov. 2026 | The stand-in page is unchanged. **No test can check the real channel: user's word** |
+
+Project version when reported: 0.6.0. Confirmed by the user: tab detection, host permission, script registration,
+script connection, page route, tracking of in-page navigation, tab switching, reconnection, stability, and
+looking at a Studio subtitle page by hand.
+
+Not reported, and not assumed: the two route lines, the build, the Chrome version, the exact role, what the
+subtitle page showed, and whether the owner has agreed to anything.
 
 A connection is not permission: nothing here allows reading an account, a page or a subtitle.
 
@@ -100,65 +110,86 @@ If it says **No check could be made**, reload the extension, then the Studio tab
 
 **Continue when** every result matches and nothing changed.
 
-## Stage 2: Pilot, one page, nothing shared but numbers
+## Stage 2: First example, without saving a page
 
-The sanitizer has never met a real Studio page. This tries it on one, on your computer. You save the page by
-hand, as with any web page; the extension does not read Studio. Needs version 0.6.0 and:
+Built in 0.7.0. The user looks at Studio and writes down what they see. The extension does not read Studio, and
+no Studio page is saved. Needs:
 
-- [ ] Stage 1 C to F reported, with nothing changed on the channel
-- [ ] The owner agrees that you save one Studio page on your computer for this
+- [x] Stage 1 A to F reported, with nothing changed on the channel
+- [ ] The owner agrees to one written record and one cleaned screenshot
 - [ ] A folder that is not synced (not OneDrive, Google Drive or a backed-up Desktop), for example
       `C:\studio-pilot`
-- [ ] One **public** video that you know has **automatic subtitles only**, because nobody ever uploaded any
+- [ ] One **public** video that you **know** has automatic subtitles only, because nobody ever uploaded any.
+      Knowing must not come from what Studio shows: that is the thing being studied
 
-**Save the page**
+**Look**
 
-1. In Studio, choose **Subtitles**, then click that video. Wait until its language rows are visible.
-2. Press `Ctrl+S`. Choose **Webpage, Complete** and the folder above. Do not click anything else in Studio.
+1. In Studio choose **Subtitles**, then click that video. Wait for its language rows.
+2. Look at each row: language, and every word, badge or icon in it. Open no menu, click no button in a row.
+3. Press `Win+Shift+S` and select **only the rows and their column headings**. In the Snipping Tool, save to the
+   folder above.
 
-The saved page can contain codes that keep you signed in. Never open, upload, send or share it.
+**Record**
 
-**Try the sanitizer**
+4. Open the side panel: **Overview → Open diagnostics → Evidence**.
+5. **1. Private words:** your name, your email, the channel name, its handle, the video's title, one per line.
+6. **2. Choose what to look at:** `Automatic subtitles only`, `First`. Tick the three statements if they are true.
+7. **3. Clean a screenshot:** choose the file. Everything is covered. Drag over only the language name, badge and
+   column headings. **Review picture**, look at it at 4×, tick both statements, **Save cleaned picture**.
+8. **4. Write down what you saw:** your role, then **Add subtitle row** for each row: language code, what you know
+   it is, how you know, and the words beside it exactly as shown. Leave it empty if there are none.
+9. **Review record**, read every line, tick both statements, **Save record**.
 
-3. Open the side panel: **Overview → Open diagnostics → Evidence**.
-4. In **Private words to check**, type one per line: your name, your email, the channel name, its handle, and
-   this video's exact title. They are kept in memory only.
-5. Under **Saved page (.html)**, choose the saved file. Compare:
+**Expected**
 
-| Line                               | Expected                            |
-| ---------------------------------- | ----------------------------------- |
-| Saved page: ... elements           | Unknown in advance. Please report   |
-| Private words: checked             | As many as you typed, or a few more |
-| Private words: on the page         | More than 0                         |
-| Private words: left, and IDs: left | **0 and 0**                         |
-| Any red line                       | None                                |
+| Where               | Expected                                           |
+| ------------------- | -------------------------------------------------- |
+| 5. Collected so far | Automatic subtitles only: 1 of 2, 1 picture        |
+| Classified as       | UNKNOWN. A person's account cannot confirm a track |
+| Connection tab      | Unchanged: 0 of 7 reviewed, NOT VERIFIED, Off      |
+| Studio              | The video's rows are as before                     |
 
-6. Tick **no** wording. Choose **A video with automatic only**, language `en` (or `bn`), and the date.
-7. Click **Save pilot report (numbers only)**, then **Save sanitized file**. Keep both in the same folder.
-8. Open the sanitized `.json` in Notepad and search (`Ctrl+F`) for each private word and for `http` and `@`.
-   Expected: nothing found.
+**Clean up:** move both files from Downloads to the folder, delete the original screenshot everywhere, also in
+the Snipping Tool and Pictures, and empty the Recycle Bin.
 
-**Clean up**
+**Check that nothing changed:** before step 1, note the video's rows (language, and the words beside each). After
+cleaning up, press F5 on the video's Subtitles page and compare row by row. Any difference: stop and report it.
 
-9. Delete the saved page, the folder of the same name beside it, and any copy in Downloads. Empty the Recycle
-   Bin. Keep the two `.json` files on this computer.
-10. Open the video in Studio again: its subtitle rows must be as before.
+**Report** in words, without any ID, name or title. **Do not send files yet.**
 
-**Report** the contents of `evidence-pilot.json` (numbers only; read it first), the result of step 8, whether
-you knew the video was automatic only and how, your role, and whether anything on the channel changed.
+```
+Stage 2 pilot, example 1 (automatic only)
+Version and build:
+Owner agreed: yes / no
+My role:
+Language of Studio:
+Number of subtitle rows:
+Words or badges beside each row, exactly:
+How I know the track is automatic:
+Picture saved: yes / no          Record saved: yes / no
+"Collected so far" showed:
+Classified as:
+Private words left in picture or record after my check: yes / no
+Rows unchanged after F5: yes / no
+Anything unclear or unexpected:
+```
 
-Do **not** share the sanitized file, the saved page or a screenshot yet.
+Then the same for the other items, in the order the panel lists them, two videos each for the first two.
 
-**What the numbers decide**
+**What this can and cannot show.** Records and pictures show what a person sees for tracks whose origin is known.
+They can show that a marking does **not** work, and which is worth studying. They contain no page structure, so
+no reader can be written from them alone.
 
-| Result                                     | Next                                                                                |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| 0 left, many elements kept, 0 closed parts | Stage 3                                                                             |
-| Anything left, or found in step 8          | Stop. Delete the file and say what kind of thing it was                             |
-| Few elements kept, or many closed parts    | Saving leaves the list out. Screenshots first; the way of capturing is reconsidered |
-| A red line                                 | Report it; the tool is adjusted on invented pages first                             |
+### Stage 2b: page structure (on hold)
+
+Saving a page with `Ctrl+S` puts a complete, signed-in page on the computer, including codes that keep a person
+signed in. The user's rule of 25 November 2026 is never to export complete authenticated HTML, so the first
+example does not use it. The sanitizer still exists, folded away under **Page structure (on hold)**. Using it
+needs the user's and the owner's decision after Stage 2.
 
 ## Stage 3: Full captures
+
+Needs the decision on page structure (Stage 2b).
 
 1. Collect the ten captures in the checklist, in order, including two automatic-only and two manual-only
    videos and a second Studio language.

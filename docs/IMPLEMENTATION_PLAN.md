@@ -38,10 +38,11 @@ What to capture and how to clean it: [STUDIO_EVIDENCE.md](STUDIO_EVIDENCE.md). P
 - [x] Versioned adapter contract; rules without reviewed evidence are refused
 - [x] Local sanitizer and inspector for captures the user provides
 - [x] Stage 1 page detection built, 25 November 2026 ([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md))
-- [x] Stage 1 Test B passed in the user's Chrome, 25 November 2026
-- [ ] Stage 1 tests C to F reported by the user
-- [x] Stage 2 pilot prepared: exact ID and private word checks, numbers-only report
-- [ ] Stage 2 pilot run by the user on one real page
+- [x] Stage 1 tests A to F: USER-REPORTED PASS, 25 November 2026
+- [x] Stage 2 guided collection built: records, screenshot cleaner, review before every file
+- [x] Classification adapter built (`CONFIRMED_ASR`, `CONFIRMED_MANUAL`, `UNKNOWN`, `NO_CAPTIONS`), demo data only
+- [ ] Stage 2: first real example recorded by the user
+- [ ] Decision on page structure (Stage 2b), made by the user and the owner
 
 Then: adapter behind `liveStudioRead`, registered only in `src/adapters/registry.ts`. Because Studio
 evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a reviewed

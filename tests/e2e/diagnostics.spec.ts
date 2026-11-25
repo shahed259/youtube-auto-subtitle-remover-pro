@@ -29,14 +29,38 @@ const file = (name: string, text: string) => ({
 
 const privateWords = (panel: Page) => panel.getByLabel(/^Private words to check/);
 
+/** The saved-page tools are folded away: the first example does not need them. */
+async function openStructure(panel: Page) {
+  await openDiagnostics(panel, 'Evidence');
+  await expect(panel.getByLabel('Saved page (.html)')).toBeHidden();
+  await panel.getByText('Page structure (on hold)').click();
+}
+
+/** Nothing is saved before it was shown and every statement was ticked. */
+async function saveReviewed(panel: Page, review: string, saveLabel: string) {
+  await button(panel, review).click();
+  const save = button(panel, saveLabel);
+  const ticks = panel.getByRole('region').filter({ has: save }).getByRole('checkbox');
+  const count = await ticks.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i += 1) {
+    await expect(save).toBeDisabled();
+    await ticks.nth(i).check();
+  }
+  return download(panel, saveLabel);
+}
+const savePage = (panel: Page) => saveReviewed(panel, 'Review file', 'Save sanitized file');
+const saveReport = (panel: Page) =>
+  saveReviewed(panel, 'Review pilot report', 'Save pilot report (numbers only)');
+
 async function makeBundle(panel: Page, marker: string, scenario: string, keep = true) {
   await privateWords(panel).fill('My private video\nsomeone@example.com');
   await panel.getByLabel('Saved page (.html)').setInputFiles(file('page.html', savedPage(marker)));
   if (keep) await panel.getByRole('checkbox', { name: new RegExp(`^${marker}`) }).check();
   // Has to be chosen for every file.
-  await expect(button(panel, 'Save sanitized file')).toBeDisabled();
+  await expect(button(panel, 'Review file')).toBeDisabled();
   await panel.getByLabel('This page shows').selectOption(scenario);
-  return download(panel, 'Save sanitized file');
+  return savePage(panel);
 }
 
 test('shows NOT VERIFIED for everything that has no evidence', async ({ ext }) => {
@@ -89,7 +113,7 @@ test('sanitizes a saved page on this device and keeps only what was ticked', asy
   ext.context.on('request', (request) => {
     if (!request.url().startsWith('chrome-extension:')) requests.push(request.url());
   });
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   const { name, text } = await makeBundle(panel, 'Automatic', 'automatic-only');
   expect(name).toMatch(/^studio-evidence_automatic-only_en_[0-9a-f]{8}\.json$/);
   for (const secret of [SECRET, TOKEN, 'dQw4w9WgXcQ', 'private', 'https', 'authuser', 'ytcfg']) {
@@ -113,12 +137,12 @@ test('sanitizes a saved page on this device and keeps only what was ticked', asy
 
 test('checks private words, and will not save without them', async ({ ext }) => {
   const { panel } = ext;
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   await panel
     .getByLabel('Saved page (.html)')
     .setInputFiles(file('p.html', savedPage('Automatic')));
   await panel.getByLabel('This page shows').selectOption('automatic-only');
-  const save = button(panel, 'Save sanitized file');
+  const save = button(panel, 'Review file');
   await expect(panel.getByText('Enter private words, so they can be checked.')).toBeVisible();
   await expect(save).toBeDisabled();
 
@@ -136,7 +160,7 @@ test('checks private words, and will not save without them', async ({ ext }) => 
   await panel.screenshot({ path: 'test-results/shots/evidence-pilot.png' });
 
   // Numbers only: nothing the user typed and nothing from the page.
-  const { name, text } = await download(panel, 'Save pilot report (numbers only)');
+  const { name, text } = await saveReport(panel);
   expect(name).toBe('evidence-pilot.json');
   for (const secret of ['private video', 'someone', 'dQw4w9WgXcQ', 'made-up', 'ya29']) {
     expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
@@ -151,7 +175,7 @@ test('checks private words, and will not save without them', async ({ ext }) => 
 
 test('bans an ID that only the head of the page names, however it is written', async ({ ext }) => {
   const { panel } = ext;
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   // Shapes that pass for words, so only an exact ban can catch them.
   const [inCode, inLink, encoded] = ['abcdefghijk', 'lookslikeab', 'justletters'];
   const html = `<!doctype html><html><head><script>x={"videoId":"${inCode}"}</script>
@@ -163,21 +187,21 @@ test('bans an ID that only the head of the page names, however it is written', a
   await panel.getByLabel('Saved page (.html)').setInputFiles(file('head.html', html));
   await panel.getByLabel('This page shows').selectOption('automatic-only');
   await expect(panel.getByText(/IDs: 3 on the page, 0 left./)).toBeVisible();
-  const { text } = await download(panel, 'Save sanitized file');
+  const { text } = await savePage(panel);
   for (const id of [inCode, inLink, encoded]) expect(text).not.toContain(id);
   expect(text).toContain('"tag": "div"'); // The structure stays; a value naming an ID goes whole.
 });
 
 test('a page that cannot be used still gives a report without any of it', async ({ ext }) => {
   const { panel } = ext;
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   const many = `<body><p>My private video</p>${'<i></i>'.repeat(60_010)}</body>`;
   await panel.getByLabel('Saved page (.html)').setInputFiles(file('big.html', many));
   await expect(
     panel.getByText('The page has too many elements to read safely.').first(),
   ).toBeVisible();
-  await expect(button(panel, 'Save sanitized file')).toHaveCount(0);
-  const { text } = await download(panel, 'Save pilot report (numbers only)');
+  await expect(button(panel, 'Review file')).toHaveCount(0);
+  const { text } = await saveReport(panel);
   expect(text).not.toContain('private video');
   expect(JSON.parse(text)).toMatchObject({
     problem: 'too-many-elements',
@@ -192,7 +216,7 @@ test('a page that cannot be used still gives a report without any of it', async 
   );
   await panel.getByLabel('Saved page (.html)').setInputFiles(file('ids.html', ids.join('')));
   await expect(panel.getByText(/names too many videos or channels/).first()).toBeVisible();
-  await expect(button(panel, 'Save sanitized file')).toHaveCount(0);
+  await expect(button(panel, 'Review file')).toHaveCount(0);
 
   // Content Chrome saved as closed parts is counted and never read.
   const closed =
@@ -204,7 +228,7 @@ test('a page that cannot be used still gives a report without any of it', async 
 
 test('keeps no wording by default, and refuses edited files', async ({ ext }) => {
   const { panel } = ext;
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   const { text } = await makeBundle(panel, 'Automatic', 'automatic-only', false);
   expect(text).not.toContain('"Automatic"');
 
@@ -219,7 +243,7 @@ test('keeps no wording by default, and refuses edited files', async ({ ext }) =>
 
 test('compares captures without ever calling the result verified', async ({ ext }) => {
   const { panel } = ext;
-  await openDiagnostics(panel, 'Evidence');
+  await openStructure(panel);
   await makeBundle(panel, 'Automatic', 'automatic-only');
   await makeBundle(panel, 'Creator', 'manual-only');
   await expect(panel.getByText('wording "Automatic"')).toBeVisible();

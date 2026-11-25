@@ -1,5 +1,6 @@
 import { DigestSchema, ScenarioSchema, type PageNode } from '@/core/studio/contract';
 import { z } from '@/core/zod';
+import { digestOf } from './digest';
 import { remaining, type Banned } from './private';
 import {
   countNodes,
@@ -56,22 +57,6 @@ export const EvidenceBundleSchema = z.strictObject({
 });
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 
-/** Same content, same text, whatever order the keys were written in. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (typeof value === 'object' && value !== null) {
-    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-async function digestOf(declared: Declaration, page: PageNode): Promise<string> {
-  const bytes = new TextEncoder().encode(canonical({ declared, page }));
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export async function createBundle(
   sanitized: Sanitized,
   declared: Declaration,
@@ -90,7 +75,7 @@ export async function createBundle(
     declared,
     removed: sanitized.removed,
     page: sanitized.root,
-    digest: await digestOf(declared, sanitized.root),
+    digest: await digestOf({ declared, page: sanitized.root }),
   } satisfies EvidenceBundle);
 }
 
@@ -132,7 +117,7 @@ export async function readBundle(text: string): Promise<EvidenceBundle> {
   if (problems.length > 0) {
     throw new EvidenceError(`The file is not fully sanitized: ${problems.slice(0, 3).join('; ')}.`);
   }
-  if ((await digestOf(bundle.declared, bundle.page)) !== bundle.digest) {
+  if ((await digestOf({ declared: bundle.declared, page: bundle.page })) !== bundle.digest) {
     throw new EvidenceError('The file was changed after it was made. Make it again.');
   }
   return bundle;

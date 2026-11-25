@@ -65,6 +65,23 @@ Language, label and position never establish a verdict. `eligible` also requires
 is a record of evidence, **not** permission to remove anything. Raw evidence and the rules version are
 stored with every verdict.
 
+### Caption status
+
+`answerFor` (`core/classification/caption-status.ts`) turns one reading into answers. It wraps the rules above and
+can only make them stricter. Stored verdicts and `RULES_VERSION` are unchanged.
+
+| Answer             | Only when                                                                    |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `CONFIRMED_ASR`    | Official API, complete list, kind `ASR`, nothing against it                  |
+| `CONFIRMED_MANUAL` | Official API, complete list, kind `standard` or `forced`, nothing against it |
+| `NO_CAPTIONS`      | Official API, complete list, no track. Describes the video                   |
+| `UNKNOWN`          | Everything else, including everything from a Studio page or a person         |
+
+- A page or person that claims a track kind, sync flag or status is refused: only the API documents those.
+- `getCaptionClassifier` is the only way to the adapter, and refuses a real channel. On demo data the pretend
+  platform stands in for the official API.
+- `answerFromPage` is where a future page reader plugs in. Today all its answers are `UNKNOWN`.
+
 ## Queue (Phase 4)
 
 ```
@@ -136,17 +153,20 @@ panel --(build must match)--> background --1 permission? 2 registered? 3 tab in 
 
 Seeing a page and having verified access to a channel are separate, and only the first can happen today.
 
-| Layer                       | What it does now                                                    |
-| --------------------------- | ------------------------------------------------------------------- |
-| `connection.ts`             | One fact per field: permission, registration, tab, address, script  |
-| `registry.ts`               | Verified evidence, readers and indicators: all empty                |
-| `contract.ts`               | What a reader must satisfy; every rule must cite reviewed evidence  |
-| `identity.ts`               | Two independent signals plus the user's confirmation, per page view |
-| `readiness.ts`              | All checks must be OK; today `liveReadAllowed` is always false      |
-| `core/evidence/sanitize.ts` | Keeps page structure; removes everything not known to be harmless   |
-| `core/evidence/private.ts`  | IDs found on the page and private words: exact bans, then a check   |
-| `core/evidence/pilot.ts`    | Numbers about one attempt, nothing from the page                    |
-| `core/evidence/inspect.ts`  | Describes and compares captures; its results reach nothing else     |
+| Layer                          | What it does now                                                    |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `connection.ts`                | One fact per field: permission, registration, tab, address, script  |
+| `registry.ts`                  | Verified evidence, readers and indicators: all empty                |
+| `contract.ts`                  | What a reader must satisfy; every rule must cite reviewed evidence  |
+| `identity.ts`                  | Two independent signals plus the user's confirmation, per page view |
+| `readiness.ts`                 | All checks must be OK; today `liveReadAllowed` is always false      |
+| `core/evidence/sanitize.ts`    | Keeps page structure; removes everything not known to be harmless   |
+| `core/evidence/private.ts`     | IDs found on the page and private words: exact bans, then a check   |
+| `core/evidence/guide.ts`       | The seven things to identify: where to look, at what, how many      |
+| `core/evidence/observation.ts` | What a person saw and how they know. Never reaches the classifier   |
+| `core/evidence/redaction.ts`   | Screenshot cleaning: covered until uncovered                        |
+| `core/evidence/pilot.ts`       | Numbers about one attempt, nothing from the page                    |
+| `core/evidence/inspect.ts`     | Describes and compares captures; its results reach nothing else     |
 
 - **Adapters get plain data.** `StudioDomAdapter.parse` receives a frozen `PageNode`, never a live page, so
   there is nothing to click or change.

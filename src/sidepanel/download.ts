@@ -5,9 +5,13 @@ const MIME: Record<ReportFormat, string> = {
   json: 'application/json',
 };
 
-/** Saves a file made here, on this device. Needs no extra permission and no network. */
 export function saveFile(name: string, text: string, format: ReportFormat): void {
-  const url = URL.createObjectURL(new Blob([text], { type: MIME[format] }));
+  saveBlob(name, new Blob([text], { type: MIME[format] }));
+}
+
+/** Saves a file made here, on this device. Needs no extra permission and no network. */
+export function saveBlob(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

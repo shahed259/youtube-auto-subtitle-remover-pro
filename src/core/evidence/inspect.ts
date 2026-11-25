@@ -43,6 +43,26 @@ function wordingOf(node: PageNode): string[] {
   return [...node.text, ...attrs];
 }
 
+/** Every different string a sanitized page holds, so a person can read all of it before saving. */
+export function stringsIn(root: PageNode): {
+  wording: string[];
+  values: string[];
+  names: string[];
+} {
+  const [wording, values, names] = [new Set<string>(), new Set<string>(), new Set<string>()];
+  for (const node of walk(root)) {
+    names.add(node.tag);
+    for (const text of wordingOf(node)) wording.add(text);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      names.add(name);
+      if (WORDING_ATTRS.includes(name)) continue;
+      for (const word of value.split(' ')) if (word !== '') values.add(word);
+    }
+  }
+  const sorted = (set: Set<string>) => [...set].sort();
+  return { wording: sorted(wording), values: sorted(values), names: sorted(names) };
+}
+
 /** Everything about a page that could tell one kind of track from another. */
 export function featuresOf(root: PageNode): ReadonlySet<string> {
   const features = new Set<string>();

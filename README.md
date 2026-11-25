@@ -31,8 +31,8 @@ npm run build
 In the demo, 8 videos are built to fail every inspection, and a few simulated removals are built to be
 refused or lose their reply, so you can see how problems are handled.
 
-**Overview → Open diagnostics** shows what is and is not verified, cleans saved Studio pages on your
-device, and checks stored data.
+**Overview → Open diagnostics** shows what is and is not verified, guides you through recording what you see in Studio
+without reading it, cleans screenshots on your device, and checks stored data.
 
 After rebuilding, click the reload icon on the extension's card, then reload any open YouTube Studio tab:
 Chrome does not add the extension to tabs that were already open. Tests build into `test-dist` and leave

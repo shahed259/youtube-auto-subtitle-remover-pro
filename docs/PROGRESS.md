@@ -11,6 +11,40 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Stage 2: supervised evidence collection, version 0.7.0
+
+25 November 2026. **Nothing has been collected or reviewed, and no Studio page has been read.** Steps:
+[STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md).
+
+- **Stage 1 tests A to F: USER-REPORTED PASS.** Shown apart from automated evidence in the test plan.
+- Guided collection of seven items in the Evidence tab: what to choose, open and look at, and how many.
+- Records say what a person saw and how they know. A guess, or Studio's own wording, is recorded but does not
+  count. They have no field for an ID, title or address. Row order is never used.
+- Screenshot cleaner: everything is covered until uncovered; covered pixels and file details are never copied.
+- Every evidence file is shown and ticked before it can be saved; any change asks again.
+- Classification adapter with four answers. A page or a person can only give `UNKNOWN`; a page can never give
+  `NO_CAPTIONS`. Works on demo data only and refuses a real channel. Stored verdicts and rules are unchanged.
+- Saved pages are no longer part of the first example: the user's rule is never to export complete
+  authenticated HTML. The sanitizer is kept, folded away.
+- Official rules read again: unchanged ([FEASIBILITY.md](FEASIBILITY.md)).
+- Permissions, content script, background, flags and database are unchanged. Removal does not exist.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium (automated evidence, no real Studio page):
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 671 passed, 0 failed, 31 files
+- Browser tests: 52 passed, 0 failed
+- Large-channel tests: 3 passed, 0 failed
+- Security audit and production build: pass, 10 files, identical to the tested build. `npm audit`: 0
+  vulnerabilities
+- Eleven safety rules were broken one at a time in a copy: all eleven were caught
+- Found in the review before committing and fixed: a raw saved page or screenshot put inside the project was not
+  ignored by Git. None ever was there
+- GitHub CI: the Actions page is the current source
+
+Still needed before any subtitle can be read: B6 (reviewed captures, 0 of 7), a decision on page structure, B7 or
+B1 (permission, none recorded), a verified channel, and a reviewed `RULES_VERSION` change.
+
 ## Stage 2: evidence pilot prepared, version 0.6.0
 
 25 November 2026. Nothing has been captured or reviewed, and no Studio page has been read. Steps:
@@ -39,10 +73,9 @@ recorded), a verified channel, and a reviewed `RULES_VERSION` change.
 
 ## Stage 1: Studio page detection, version 0.5.1
 
-Built 25 November 2026. **Test B passed in the user's own Chrome on 25 November 2026**: Studio tab, host
-permission, content script registered, content script connected after refreshing Studio, and page address.
-**Not reported: tests A and C to F, and the route line.** They are not assumed
-([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md)). Tests here use blank stand-in pages.
+Built 25 November 2026. **Tests A to F: USER-REPORTED PASS in the user's own Chrome, 25 November 2026**
+([STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md)). Not reported: the route lines, build, Chrome version and role.
+Automated tests here use blank stand-in pages and are separate evidence.
 
 **Reported by the user with 0.5.0:** site access and Studio tab OK, content script and page address
 unavailable.

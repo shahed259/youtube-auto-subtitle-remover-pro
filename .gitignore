@@ -56,6 +56,33 @@ user-data-dir/
 
 # Captures of Studio pages: never committed, even sanitized
 evidence-inbox/
+studio-evidence_*
+studio-record_*
+studio-shot_*
+evidence-pilot*.json
+diagnostics*.json
+studio-pilot/
+
+# Saved web pages and their folders
+*_files/
+*.mhtml
+*.mht
+*.[hH][tT][mM]
+*.[hH][tT][mM][lL]
+!/sidepanel.html
+
+# Pictures: any of them could be a screenshot. Only the extension's own icons are kept.
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[wW][eE][bB][pP]
+*.[gG][iI][fF]
+*.[bB][mM][pP]
+*.[pP][dD][fF]
+*.[mM][pP]4
+*.[wW][eE][bB][mM]
+*.[zZ][iI][pP]
+!/public/icons/*.png
 
 # Local settings
 .claude/settings.local.json
