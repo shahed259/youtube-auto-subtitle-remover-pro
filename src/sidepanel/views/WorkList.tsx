@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { Basis } from '@/core/evidence/observation';
 import {
   countStates,
+  HAS_SUBTITLES,
   LanguageCodeSchema,
   MAX_WORK_ITEMS,
   nextToCheck,
@@ -48,12 +49,10 @@ const BASIS: Record<Basis, string> = {
 };
 const STATE: Record<WorkState, { label: string; tone: Tone }> = {
   'to-check': { label: 'To check', tone: 'neutral' },
-  candidate: { label: 'Automatic, by your account', tone: 'violet' },
-  mixed: { label: 'Mixed', tone: 'info' },
-  protected: { label: 'Protected', tone: 'ok' },
-  unclear: { label: 'Unclear, protected', tone: 'warn' },
+  'has-subtitles': { label: 'Has subtitles', tone: 'violet' },
+  'no-subtitles': { label: 'No subtitles', tone: 'ok' },
+  unclear: { label: 'Unclear', tone: 'warn' },
 };
-const ABOUT_AUTOMATIC: readonly Finding[] = ['automatic-only', 'both'];
 
 export function WorkList() {
   const items = useLiveQuery(() => reads.worklist.list());
@@ -72,8 +71,8 @@ export function WorkList() {
         <Button onClick={() => setView('overview')}>Back to overview</Button>
         <h2 className="mt-2 text-base font-semibold">Work list</h2>
         <p className="mt-1 text-ink-mute">
-          You open each video and note what you see. The page is not read, nothing is removed, and
-          every track stays UNKNOWN to the classifier.
+          You open each video and note which subtitles it has, of any kind. The page is not read and
+          nothing is removed.
         </p>
       </div>
       {items.length > 0 && <Progress items={items} />}
@@ -151,8 +150,8 @@ function CurrentVideo({
 
   const { videoId } = item;
   const isOpen = openId === videoId;
-  const automatic = finding !== null && ABOUT_AUTOMATIC.includes(finding);
-  const codes = automatic ? languages.split(/[\s,]+/).filter((code) => code !== '') : [];
+  const hasSubtitles = finding !== null && HAS_SUBTITLES.includes(finding);
+  const codes = hasSubtitles ? languages.split(/[\s,]+/).filter((code) => code !== '') : [];
   const badCodes = codes.some((code) => !LanguageCodeSchema.safeParse(code).success);
   const fits =
     finding !== null &&
@@ -229,9 +228,14 @@ function CurrentVideo({
               {FINDING[option]}
             </label>
           ))}
-          <Choice label="How do you know?" value={basis} options={BASIS} onChange={setBasis} />
-          {automatic && (
-            <Row label="Languages of automatic tracks (en bn)">
+          <Choice
+            label="Kind known how? (for reports)"
+            value={basis}
+            options={BASIS}
+            onChange={setBasis}
+          />
+          {hasSubtitles && (
+            <Row label="Languages of all tracks (en en bn)">
               <input
                 value={languages}
                 onChange={(event) => setLanguages(event.target.value)}

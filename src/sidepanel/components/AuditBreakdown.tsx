@@ -1,10 +1,11 @@
 import type { AuditSummary } from '@/data/repositories';
 import { formatCount, formatPercent, plural } from '@/sidepanel/format';
 
+/** By kind, for information: removal planning covers every kind alike. */
 const PARTS = [
-  { key: 'asr', label: 'Automatic subtitles', mark: 'bg-mark-asr' },
-  { key: 'manual', label: 'Manual only, protected', mark: 'bg-mark-manual' },
-  { key: 'review', label: 'Needs review, protected', mark: 'bg-mark-review' },
+  { key: 'asr', label: 'Automatic, possibly with manual', mark: 'bg-mark-asr' },
+  { key: 'manual', label: 'Manual only', mark: 'bg-mark-manual' },
+  { key: 'review', label: 'With an unidentified track', mark: 'bg-mark-review' },
   { key: 'none', label: 'No subtitles', mark: 'bg-navy-600' },
 ] as const;
 
@@ -18,16 +19,16 @@ export function AuditBreakdown({ summary }: { summary: AuditSummary }) {
     none: videos.none,
   };
   const inspected = values.asr + values.manual + values.review + values.none;
+  const withSubtitles = inspected - values.none;
   const total = inspected + failedUninspected + pending;
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-ink-soft tabular-nums">{status(inspected, total, pending)}</p>
       <div>
-        <p className="text-3xl leading-none font-semibold">{formatCount(values.asr)}</p>
+        <p className="text-3xl leading-none font-semibold">{formatCount(withSubtitles)}</p>
         <p className="mt-1 text-ink-mute">
-          {values.asr === 1 ? 'video has' : 'videos have'} automatic subtitles and no unidentified
-          tracks{videos.mixed > 0 && `. ${formatCount(videos.mixed)} also have manual ones`}.
+          {withSubtitles === 1 ? 'video has' : 'videos have'} subtitles of some kind.
         </p>
       </div>
       {inspected > 0 && (

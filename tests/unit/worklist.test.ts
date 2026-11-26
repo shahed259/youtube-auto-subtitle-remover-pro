@@ -126,19 +126,27 @@ describe('reading a list', () => {
 });
 
 describe('what a person saw', () => {
-  it('is a candidate only when known from something other than Studio', () => {
+  it('says whether a video has subtitles, whatever their kind and however it is known', () => {
+    const expected = {
+      'automatic-only': 'has-subtitles',
+      'manual-only': 'has-subtitles',
+      both: 'has-subtitles',
+      none: 'no-subtitles',
+      processing: 'unclear',
+      unclear: 'unclear',
+    } as const;
     for (const finding of FindingSchema.options) {
       for (const basis of BasisSchema.options) {
         const r = review({ finding, basis, languages: [] });
         if (!WorkReviewSchema.safeParse(r).success) continue;
-        const state = workStateOf({ review: r });
-        const known = basis === 'told' || basis === 'never-uploaded' || basis === 'uploaded';
-        expect(state === 'candidate', `${finding} ${basis}`).toBe(
-          finding === 'automatic-only' && known,
-        );
-        if (finding === 'unclear' || finding === 'processing') expect(state).toBe('unclear');
+        expect(workStateOf({ review: r }), `${finding} ${basis}`).toBe(expected[finding]);
       }
     }
+    // Languages of uploaded tracks count too, and a language twice is two tracks.
+    const both = review({ finding: 'both', basis: 'not-sure', languages: ['en', 'en', 'bn'] });
+    expect(WorkReviewSchema.safeParse(both).success).toBe(true);
+    const uploaded = review({ finding: 'manual-only', basis: 'uploaded', languages: ['hi'] });
+    expect(WorkReviewSchema.safeParse(uploaded).success).toBe(true);
     expect(workStateOf({ review: null })).toBe('to-check');
   });
 
@@ -171,7 +179,7 @@ describe('what a person saw', () => {
     expect(nextToCheck(items, id(4))?.videoId).toBe(id(1));
     expect(nextToCheck([item(1)], id(1))).toBeNull();
     expect(nextToCheck([], null)).toBeNull();
-    expect(countStates(items)).toMatchObject({ 'to-check': 3, candidate: 1 });
+    expect(countStates(items)).toMatchObject({ 'to-check': 3, 'has-subtitles': 1 });
   });
 });
 
@@ -280,7 +288,7 @@ describe('pilot numbers', () => {
       listed: 3,
       noted: 2,
       minutes: 12.5,
-      states: { candidate: 1, unclear: 1, 'to-check': 1 },
+      states: { 'has-subtitles': 1, unclear: 1, 'to-check': 1 },
       findings: { 'automatic-only': 1, unclear: 1, none: 0 },
       classifiedAs: 'UNKNOWN',
     });

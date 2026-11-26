@@ -1,7 +1,11 @@
-import { classifyTrack, RULES_VERSION } from '@/core/classification/classify';
-import type { Video } from '@/core/domain/models';
+import type { Video, VerdictCounts } from '@/core/domain/models';
 import { CaptionTrackSchema, type ApprovedPlan, type CaptionTrack } from '@/core/queue/models';
 
+/**
+ * Plans removal of every caption track: automatic, uploaded or unidentified alike. What a track is
+ * does not matter. That it is exactly the track that was looked at does: anything not identified
+ * beyond doubt, not looked at successfully, or still changing is left alone.
+ */
 export interface PlanTarget {
   videoId: string;
   trackRef: string;
@@ -12,50 +16,54 @@ export interface RemovalPlan {
   targets: PlanTarget[];
   videos: number;
   byLanguage: { languageTag: string; tracks: number }[];
+  /** What the targets are, for the person approving. Not a reason to include or leave out. */
+  byKind: VerdictCounts;
   /** Tracks left out, by the first reason that applies. Every track is counted exactly once. */
-  protected: Record<Exclusion, number>;
+  excluded: Record<Exclusion, number>;
   approval: ApprovedPlan | null;
 }
 
-export type Exclusion =
-  | 'manual'
-  | 'unknown'
-  | 'in-review-video'
-  | 'language-unknown'
-  | 'audit-failed'
-  | 'outdated-rules'
-  | 'already-simulated'
-  | 'language-not-selected';
+export const EXCLUSIONS = [
+  'not-identified',
+  'audit-failed',
+  'processing',
+  'already-simulated',
+  'language-not-selected',
+] as const;
+export type Exclusion = (typeof EXCLUSIONS)[number];
 
-/** The only question that matters here: may this track be a target? Null means yes. */
+/** BCP 47 for "undetermined": tracks without a language can still be chosen, as one group. */
+export const NO_LANGUAGE = 'und';
+
+export const languageOf = (track: CaptionTrack): string =>
+  track.evidence.languageTag ?? NO_LANGUAGE;
+
+/** Reasons that mean the track itself, not its kind, is in doubt. */
+const IDENTITY_DOUBTS = new Set(['video-mismatch', 'duplicate-conflict']);
+
+/** May this track be a target? Null means yes. */
 export function exclusionOf(track: CaptionTrack, video: Video | undefined): Exclusion | null {
-  if (track.verdict === 'MANUAL') return 'manual';
-  if (track.verdict !== 'ASR') return 'unknown';
-  if (track.rulesVersion !== RULES_VERSION) return 'outdated-rules';
   if (track.simulatedRemovalAt !== null) return 'already-simulated';
-  if (!track.eligible || !track.evidence.languageTag) return 'language-unknown';
-  // The stored verdict must follow from the stored evidence, so a damaged row cannot be trusted.
-  if (!isSupported(track)) return 'unknown';
+  if (!isIdentified(track)) return 'not-identified';
   // Nothing recorded for one channel may be acted on through another.
-  if (video && (video.channelId !== track.channelId || video.source !== track.source)) {
+  if (!video || video.channelId !== track.channelId || video.source !== track.source) {
     return 'audit-failed';
   }
-  if (!video || video.auditedAt === null || video.auditError) return 'audit-failed';
-  // One unidentified track makes the whole video off limits.
-  if (video.captionAudit === 'review') return 'in-review-video';
+  if (video.auditedAt === null || video.auditError) return 'audit-failed';
+  const status = track.evidence.status?.toLowerCase() ?? null;
+  if (status !== null && status !== 'serving') return 'processing';
   return null;
 }
 
-function isSupported(track: CaptionTrack): boolean {
+/** The stored record must describe exactly one track, the one it says, without contradiction. */
+export function isIdentified(track: CaptionTrack): boolean {
   if (!CaptionTrackSchema.safeParse(track).success) return false;
   const { evidence } = track;
-  const again = classifyTrack(evidence);
   return (
-    again.verdict === 'ASR' &&
-    again.eligible &&
     evidence.videoId === track.videoId &&
     evidence.trackRef === track.trackRef &&
-    evidence.source === track.source
+    evidence.source === track.source &&
+    !track.reasons.some((reason) => IDENTITY_DOUBTS.has(reason))
   );
 }
 
@@ -76,8 +84,10 @@ export function digestOf(targets: readonly PlanTarget[]): string {
 const keyOf = ({ channelId, videoId }: Pick<Video, 'channelId' | 'videoId'>) =>
   `${channelId}\n${videoId}`;
 
+const KIND_KEY = { ASR: 'asr', MANUAL: 'manual', UNKNOWN: 'unknown' } as const;
+
 /**
- * Works out what a simulation would do. Pure, so the panel's preview and the service worker's own
+ * Works out what a removal would do. Pure, so the panel's preview and the service worker's own
  * check cannot disagree. `languages: null` means every language.
  */
 export function buildPlan(
@@ -86,33 +96,34 @@ export function buildPlan(
   languages: readonly string[] | null,
 ): RemovalPlan {
   const videoById = new Map(videos.map((video) => [keyOf(video), video]));
-  const excluded: RemovalPlan['protected'] = {
-    manual: 0,
-    unknown: 0,
-    'in-review-video': 0,
-    'language-unknown': 0,
-    'audit-failed': 0,
-    'outdated-rules': 0,
-    'already-simulated': 0,
-    'language-not-selected': 0,
-  };
+  const excluded = Object.fromEntries(EXCLUSIONS.map((e) => [e, 0])) as Record<Exclusion, number>;
   const available = new Map<string, number>();
+  const byKind: VerdictCounts = { asr: 0, manual: 0, unknown: 0 };
   const targets: PlanTarget[] = [];
+  const kindOf = new Map<string, CaptionTrack['verdict']>();
 
   for (const track of tracks) {
     const exclusion = exclusionOf(track, videoById.get(keyOf(track)));
-    const { languageTag } = track.evidence;
-    if (exclusion || !languageTag) {
-      excluded[exclusion ?? 'language-unknown'] += 1;
+    if (exclusion) {
+      excluded[exclusion] += 1;
       continue;
     }
+    const languageTag = languageOf(track);
     available.set(languageTag, (available.get(languageTag) ?? 0) + 1);
-    if (languages && !languages.includes(languageTag)) excluded['language-not-selected'] += 1;
-    else targets.push({ videoId: track.videoId, trackRef: track.trackRef, languageTag });
+    if (languages && !languages.includes(languageTag)) {
+      excluded['language-not-selected'] += 1;
+      continue;
+    }
+    targets.push({ videoId: track.videoId, trackRef: track.trackRef, languageTag });
+    kindOf.set(`${track.videoId}\n${track.trackRef}`, track.verdict);
   }
 
   const key = (t: PlanTarget) => `${t.videoId}\n${t.trackRef}`;
   targets.sort((x, y) => (key(x) < key(y) ? -1 : 1));
+  for (const target of targets) {
+    const verdict = kindOf.get(key(target));
+    if (verdict) byKind[KIND_KEY[verdict]] += 1;
+  }
   const chosen = [...new Set(targets.map((t) => t.languageTag))].sort();
   const videoCount = new Set(targets.map((t) => t.videoId)).size;
   return {
@@ -121,7 +132,8 @@ export function buildPlan(
     byLanguage: [...available]
       .map(([languageTag, count]) => ({ languageTag, tracks: count }))
       .sort((x, y) => y.tracks - x.tracks || x.languageTag.localeCompare(y.languageTag)),
-    protected: excluded,
+    byKind,
+    excluded,
     approval:
       targets.length === 0
         ? null
@@ -129,6 +141,7 @@ export function buildPlan(
             languages: chosen,
             videos: videoCount,
             tracks: targets.length,
+            kinds: byKind,
             digest: digestOf(targets),
           },
   };

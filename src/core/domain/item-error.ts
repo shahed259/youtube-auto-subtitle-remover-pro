@@ -14,6 +14,9 @@ export const ItemErrorSchema = z.strictObject({
     'UNREADABLE',
     'INTERRUPTED',
     // Checks before a simulated removal: the track is left alone.
+    'NOT_IDENTIFIED',
+    'STILL_PROCESSING',
+    // Recorded by 0.8.0 and earlier, when only automatic tracks could be targets.
     'NOT_CONFIRMED_ASR',
     'ALREADY_ABSENT',
     'EVIDENCE_CHANGED',
@@ -88,6 +91,16 @@ export const GUIDANCE: Record<ItemErrorCode, Guidance> = {
     action: 'The format is not supported. Report it; do not act on this video.',
     retry: 'unlikely',
   },
+  NOT_IDENTIFIED: {
+    title: 'Track not identified beyond doubt',
+    action: 'Left alone. Audit the video again.',
+    retry: 'never',
+  },
+  STILL_PROCESSING: {
+    title: 'Still processing',
+    action: 'Left alone. Audit again once YouTube has finished.',
+    retry: 'never',
+  },
   NOT_CONFIRMED_ASR: {
     title: 'Not confirmed automatic',
     action: 'Left alone. Audit the video again to see why.',
@@ -104,7 +117,7 @@ export const GUIDANCE: Record<ItemErrorCode, Guidance> = {
     retry: 'never',
   },
   VIDEO_HAS_UNKNOWN: {
-    title: 'Video has an unidentified track',
+    title: 'Video had an unidentified track (older rule)',
     action: 'Left alone. Resolve the review first.',
     retry: 'never',
   },

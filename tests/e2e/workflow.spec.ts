@@ -57,17 +57,31 @@ test('the complete mock workflow, from loading to a verified restart', async ({
     return rows;
   });
 
-  await step('approve and start a simulated removal of Bangla', async () => {
+  const approved = await step('approve and start a simulated removal of Bangla', async () => {
     await nav(panel, 'Jobs');
-    const boxes = panel.getByRole('group', { name: 'Automatic tracks to include' });
+    const boxes = panel.getByRole('group', { name: 'Tracks to include, of every kind' });
     await expect(boxes).toBeVisible();
     for (const box of await boxes.getByRole('checkbox').all()) {
       const label = (await box.locator('xpath=..').textContent()) ?? '';
       await box.setChecked(label.startsWith('Bangla'));
     }
-    await panel.getByLabel(/^I approve simulating removal of 791 automatic tracks/).check();
+    // Every kind is included, and the person is told how many of each.
+    const consent = panel.getByLabel(/^I approve simulating removal of/);
+    const text = (await consent.locator('xpath=..').textContent()) ?? '';
+    const numbers =
+      /of ([\d,]+) tracks in [\d,]+ demo videos: ([\d,]+) automatic, ([\d,]+) uploaded, ([\d,]+) unidentified/
+        .exec(text)
+        ?.slice(1)
+        .map((n) => Number(n.replaceAll(',', '')));
+    if (!numbers) throw new Error(`Unexpected approval: ${text}`);
+    const [tracks = 0, asr = 0, manual = 0, unknown = 0] = numbers;
+    expect(asr + manual + unknown).toBe(tracks);
+    expect(asr).toBeGreaterThan(700);
+    expect(manual).toBeGreaterThan(30);
+    await consent.check();
     await button(panel, 'Start simulation').click();
     await expect.poll(() => settled(panel)).toBeGreaterThan(5);
+    return tracks;
   });
 
   await step('pause holds still, resume continues', async () => {
@@ -115,23 +129,28 @@ test('the complete mock workflow, from loading to a verified restart', async ({
     await finishSimulation(panel);
   });
 
-  const simulated = await step('only confirmed automatic Bangla tracks were touched', async () => {
-    const { rows } = await report<SimulationRow>(panel, 'Simulated removals');
-    expect(rows).toHaveLength(791);
-    const kind = new Map(before.map((row) => [row.track_ref, row]));
-    for (const row of rows) {
-      expect(kind.get(row.track_ref)).toMatchObject({ verdict: 'ASR', language: 'bn' });
-      expect(row.verified).toBe(row.result === 'simulated-removal-verified');
-    }
-    return rows;
-  });
+  const simulated = await step(
+    'only the approved Bangla tracks, of every kind, were touched',
+    async () => {
+      const { rows } = await report<SimulationRow>(panel, 'Simulated removals');
+      expect(rows).toHaveLength(approved);
+      const kind = new Map(before.map((row) => [row.track_ref, row]));
+      for (const row of rows) {
+        expect(kind.get(row.track_ref)).toMatchObject({ language: 'bn' });
+        expect(row.verified).toBe(row.result === 'simulated-removal-verified');
+      }
+      const verdicts = new Set(rows.map((row) => kind.get(row.track_ref)?.verdict));
+      expect([...verdicts].sort()).toEqual(['ASR', 'MANUAL']);
+      return rows;
+    },
+  );
   const removed = simulated.filter((row) => row.verified).map((row) => row.track_ref);
 
   const saved = await step('export CSV and JSON', async () => {
     await nav(panel, 'Reports');
     const csv = await download(panel, 'Simulated removals as CSV');
     expect(csv.name).toMatch(/^DEMO_simulation_.*\.csv$/);
-    expect(csv.text.trimEnd().split('\r\n')).toHaveLength(792);
+    expect(csv.text.trimEnd().split('\r\n')).toHaveLength(approved + 1);
     const history = await report<{ event: string }>(panel, 'Operation history');
     const count = (event: string) => history.rows.filter((row) => row.event === event).length;
     // Every removal that was verified was first recorded as started.
@@ -149,21 +168,27 @@ test('the complete mock workflow, from loading to a verified restart', async ({
     expect((await report(panel, 'Operation history')).rows).toEqual(saved.history.rows);
   });
 
-  await step('a fresh audit proves manual and unknown tracks are untouched', async () => {
-    await nav(panel, 'Jobs');
-    await button(panel, 'Audit all again').click();
-    const automatic = (1_893 - removed.length).toLocaleString('en-US');
-    await expect(
-      panel.getByText(`Tracks found: ${automatic} automatic, 1,034 manual, 192 unknown.`),
-    ).toBeVisible({ timeout: 90_000 });
-    await expect(panel.getByText('Audit running')).toBeHidden();
-    const { rows } = await report<TrackRow>(panel, 'Subtitle tracks');
-    expect(identity(rows, 'MANUAL')).toEqual(identity(before, 'MANUAL'));
-    expect(identity(rows, 'UNKNOWN')).toEqual(identity(before, 'UNKNOWN'));
-    const gone = new Set(removed);
-    const remaining = before.filter((row) => !gone.has(row.track_ref));
-    expect(identity(rows, 'ASR')).toEqual(identity(remaining, 'ASR'));
-  });
+  await step(
+    'a fresh audit finds exactly the removed tracks gone, and every other one intact',
+    async () => {
+      await nav(panel, 'Jobs');
+      await button(panel, 'Audit all again').click();
+      const gone = new Set(removed);
+      const remaining = before.filter((row) => !gone.has(row.track_ref));
+      const count = (verdict: string) =>
+        remaining.filter((row) => row.verdict === verdict).length.toLocaleString('en-US');
+      await expect(
+        panel.getByText(
+          `Tracks found: ${count('ASR')} automatic, ${count('MANUAL')} manual, ${count('UNKNOWN')} unknown.`,
+        ),
+      ).toBeVisible({ timeout: 90_000 });
+      await expect(panel.getByText('Audit running')).toBeHidden();
+      const { rows } = await report<TrackRow>(panel, 'Subtitle tracks');
+      for (const verdict of ['ASR', 'MANUAL', 'UNKNOWN'] as const) {
+        expect(identity(rows, verdict)).toEqual(identity(remaining, verdict));
+      }
+    },
+  );
 
   await step('stored data is sound', async () => {
     await openDiagnostics(panel, 'Stored data');

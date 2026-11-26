@@ -1,6 +1,6 @@
 # YouTube Auto-Subtitle Bulk Remover Pro
 
-A Chrome side panel for auditing automatically generated YouTube subtitles.
+A Chrome side panel for inventorying a channel's subtitle tracks and planning the removal of all of them.
 
 **Status: audit-only.** Nothing here can change YouTube, and live channels are not read. On an offline
 demo channel of 2,500 invented videos it classifies subtitles, runs resumable audits, rehearses removal,

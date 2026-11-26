@@ -87,7 +87,7 @@ test('10,000 videos: load, audit, browse, export, simulate, restart', async ({
   }
   await nav(panel, 'Jobs');
   await measured('plan a removal', 10_000, () =>
-    expect(panel.getByRole('group', { name: 'Automatic tracks to include' })).toBeVisible(),
+    expect(panel.getByRole('group', { name: 'Tracks to include, of every kind' })).toBeVisible(),
   );
   await panel.getByLabel(/^I approve simulating removal/).check();
   await measured('create a simulation', 20_000, async () => {
@@ -126,13 +126,15 @@ test('time grows in proportion to the number of videos', async ({ ext }) => {
   expect(large / small).toBeLessThan(2.5);
 });
 
-test('a simulation of 1,700 tracks keeps its pace', async ({ ext }) => {
+test('a simulation of every track of 2,500 videos keeps its pace', async ({ ext }) => {
+  // About 2,900 tracks of every kind since 26 November 2026, where 300 s were allowed for 1,700 automatic ones.
+  test.setTimeout(900_000);
   const { panel } = ext;
   await load(panel, 2_500);
   await auditAll(panel, 2_500);
   await nav(panel, 'Jobs');
   await panel.getByLabel(/^I approve simulating removal/).check();
-  await measured('simulate every confirmed track of 2,500 videos', 300_000, async () => {
+  await measured('simulate every track of 2,500 videos, of every kind', 500_000, async () => {
     await button(panel, 'Start simulation').click();
     await finishSimulation(panel);
   });

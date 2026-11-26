@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { buildPlan, type Exclusion } from '@/core/removal/plan';
 import { reads } from '@/sidepanel/data';
 import { formatCount, languageName, plural } from '@/sidepanel/format';
+import { NO_LANGUAGE } from '@/core/removal/plan';
 import { EXCLUSION_LABEL } from '@/sidepanel/labels';
 import { useAppStore } from '@/sidepanel/store/app-store';
 import { Badge, Button, Card } from './ui';
@@ -32,19 +33,19 @@ export function SimulationCard({ channelId }: { channelId: string }) {
   if (!all || !plan || all.targets.length === 0) return null;
   const { approval } = plan;
   const isApproved = approval !== null && approved === approval.digest;
-  const kept = (Object.entries(plan.protected) as [Exclusion, number][]).filter(([, n]) => n > 0);
+  const kept = (Object.entries(plan.excluded) as [Exclusion, number][]).filter(([, n]) => n > 0);
 
   return (
     <Card title="Simulate removal" action={<Badge tone="warn">Demo only</Badge>}>
       <div className="flex flex-col gap-3">
         <p className="text-ink-mute">
-          A rehearsal on invented data. It checks each track again before and after, and changes
-          nothing on YouTube.
+          A rehearsal on invented data. Every track can be removed, automatic or uploaded. Each is
+          checked again before and after, and nothing on YouTube changes.
         </p>
 
         <fieldset>
           <legend className="mb-1.5 text-xs font-medium text-ink-soft">
-            Automatic tracks to include
+            Tracks to include, of every kind
           </legend>
           <div className="flex flex-col gap-1.5">
             {all.byLanguage.map(({ languageTag, tracks }) => (
@@ -61,7 +62,9 @@ export function SimulationCard({ channelId }: { channelId: string }) {
                     )
                   }
                 />
-                <span className="flex-1">{languageName(languageTag)}</span>
+                <span className="flex-1">
+                  {languageTag === NO_LANGUAGE ? 'Language not stated' : languageName(languageTag)}
+                </span>
                 <span className="font-semibold tabular-nums">{formatCount(tracks)}</span>
               </label>
             ))}
@@ -69,7 +72,7 @@ export function SimulationCard({ channelId }: { channelId: string }) {
         </fieldset>
 
         <div>
-          <p className="mb-1.5 text-xs font-medium text-ink-soft">Tracks that stay untouched</p>
+          <p className="mb-1.5 text-xs font-medium text-ink-soft">Tracks left alone</p>
           <dl className="flex flex-col gap-1 text-xs">
             {kept.map(([exclusion, n]) => (
               <div key={exclusion} className="flex justify-between gap-2">
@@ -90,8 +93,10 @@ export function SimulationCard({ channelId }: { channelId: string }) {
                 onChange={(event) => setApproved(event.target.checked ? approval.digest : null)}
               />
               <span>
-                I approve simulating removal of {plural(approval.tracks, 'automatic track')} in{' '}
-                {plural(approval.videos, 'demo video')}.
+                I approve simulating removal of {plural(approval.tracks, 'track')} in{' '}
+                {plural(approval.videos, 'demo video')}: {formatCount(plan.byKind.asr)} automatic,{' '}
+                {formatCount(plan.byKind.manual)} uploaded, {formatCount(plan.byKind.unknown)}{' '}
+                unidentified.
               </span>
             </label>
             <Button

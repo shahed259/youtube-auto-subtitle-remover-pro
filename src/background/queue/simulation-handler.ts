@@ -5,7 +5,7 @@ import { AdapterError } from '@/core/domain/adapter-error';
 import type { Video } from '@/core/domain/models';
 import type { CaptionTrack } from '@/core/queue/models';
 import { SkipItem, VerificationFailed } from '@/core/queue/policy';
-import { exclusionOf } from '@/core/removal/plan';
+import { exclusionOf, isIdentified } from '@/core/removal/plan';
 import type { ReconcileAnswer } from '@/data/job-store';
 import type { JobHandler } from './engine';
 
@@ -18,10 +18,10 @@ export interface SimulationDeps {
 }
 
 /**
- * Rehearses removing one automatic track from the demo channel.
+ * Rehearses removing one caption track, of any kind, from the demo channel.
  *
- * 1. Stored evidence still says confirmed ASR.
- * 2. A fresh look agrees, and the evidence is unchanged.
+ * 1. The stored record still identifies exactly this track, from a successful inspection.
+ * 2. A fresh look finds it, unchanged, identified beyond doubt and not processing.
  * 3. `beginWrite` grants permission and records that a write is starting.
  * 4. Remove.
  * 5. A second fresh look: the track is gone and every other track is exactly as before.
@@ -44,30 +44,27 @@ export function createSimulationHandler({
       const stored = (await getTracks(job.channelId, videoId)).find(
         (track) => track.trackRef === targetRef,
       );
-      if (!stored) throw new SkipItem('NOT_CONFIRMED_ASR', 'No stored audit result.');
+      if (!stored) throw new SkipItem('NOT_IDENTIFIED', 'No stored audit result.');
       const exclusion = exclusionOf(stored, video);
       if (exclusion === 'already-simulated') {
         throw new SkipItem('ALREADY_ABSENT', 'Already removed in an earlier simulation.');
       }
-      if (exclusion === 'outdated-rules') {
-        throw new SkipItem('AUDIT_OUTDATED', 'Audited with older rules.');
+      if (exclusion === 'audit-failed') {
+        throw new SkipItem('AUDIT_OUTDATED', 'The latest inspection did not succeed.');
       }
-      if (exclusion === 'in-review-video') {
-        throw new SkipItem('VIDEO_HAS_UNKNOWN', 'The video has an unidentified track.');
+      if (exclusion === 'processing') {
+        throw new SkipItem('STILL_PROCESSING', 'The track was still processing.');
       }
-      if (exclusion) throw new SkipItem('NOT_CONFIRMED_ASR', 'Not a confirmed automatic track.');
+      if (exclusion) throw new SkipItem('NOT_IDENTIFIED', 'The track is not identified.');
 
       const before = await look(adapter, videoId, signal);
       const target = before.find((t) => t.observation.trackRef === targetRef);
       if (!target) throw new SkipItem('ALREADY_ABSENT', 'The track is no longer there.');
-      if (before.some((t) => t.classification.verdict === 'UNKNOWN')) {
-        throw new SkipItem('VIDEO_HAS_UNKNOWN', 'The video has an unidentified track.');
-      }
-      if (target.classification.verdict !== 'ASR' || !target.classification.eligible) {
-        throw new SkipItem('NOT_CONFIRMED_ASR', 'A fresh look did not confirm it as automatic.');
-      }
       if (!sameEvidence(target.observation, stored.evidence)) {
         throw new SkipItem('EVIDENCE_CHANGED', 'The track changed since the audit.');
+      }
+      if (!isIdentified({ ...stored, reasons: target.classification.reasons })) {
+        throw new SkipItem('NOT_IDENTIFIED', 'A fresh look could not tell the track apart.');
       }
 
       await beginWrite();
@@ -92,7 +89,8 @@ export function createSimulationHandler({
           language: target.observation.languageTag,
           tracksBefore: before.length,
           tracksAfter: after.length,
-          manualKept: others.filter((t) => t.classification.verdict === 'MANUAL').length,
+          kind: target.classification.verdict,
+          othersKept: others.length,
         },
       };
     },

@@ -18,7 +18,7 @@ async function audit({ panel }: Extension) {
 
 async function startSimulation(panel: Page, languages: string[]) {
   await nav(panel, 'Jobs');
-  const boxes = panel.getByRole('group', { name: 'Automatic tracks to include' });
+  const boxes = panel.getByRole('group', { name: 'Tracks to include, of every kind' });
   await expect(boxes).toBeVisible();
   for (const box of await boxes.getByRole('checkbox').all()) {
     const label = (await box.locator('xpath=..').textContent()) ?? '';
@@ -72,7 +72,7 @@ test('review queue groups videos by reason and opens them', async ({ ext }) => {
   await expect(panel.getByText('192 videos to review')).toBeVisible();
   await panel.getByRole('listitem').first().getByRole('button').click();
   await panel.getByRole('listitem').first().getByRole('button').click();
-  await expect(panel.getByText('Unknown, protected').first()).toBeVisible();
+  await expect(panel.getByText('Kind unknown').first()).toBeVisible();
   await button(panel, 'All videos').click();
   await button(panel, 'All reasons').click();
   await button(panel, 'Re-check 192 videos').click();
@@ -116,6 +116,11 @@ test('simulates removal, checks uncertain results, and reports only what was ver
 }) => {
   const { panel } = ext;
   await audit(ext);
+  await nav(panel, 'Reports');
+  const tracks = JSON.parse((await download(panel, 'Subtitle tracks as JSON')).text) as {
+    rows: { track_ref: string; verdict: 'ASR' | 'MANUAL' | 'UNKNOWN' }[];
+  };
+  const verdictOf = new Map(tracks.rows.map((row) => [row.track_ref, row.verdict]));
   await startSimulation(panel, ['Bangla']);
   const started = Date.now();
   for (;;) {
@@ -142,12 +147,18 @@ test('simulates removal, checks uncertain results, and reports only what was ver
   expect(verified.length).toBeGreaterThan(500);
   expect(verified.every((row) => row.result === 'simulated-removal-verified')).toBe(true);
 
-  // The next audit finds exactly that many fewer automatic tracks, and the same manual ones.
+  // The next audit finds exactly as many fewer tracks of each kind as were verified removed.
+  const removedOf = (verdict: string) =>
+    verified.filter((row) => verdictOf.get(row.track_ref) === verdict).length;
+  expect(removedOf('MANUAL')).toBeGreaterThan(0);
   await nav(panel, 'Jobs');
   await button(panel, 'Audit all again').click();
-  const automatic = (1_893 - verified.length).toLocaleString('en-US');
+  const left = (total: number, verdict: string) =>
+    (total - removedOf(verdict)).toLocaleString('en-US');
   await expect(
-    panel.getByText(`Tracks found: ${automatic} automatic, 1,034 manual, 192 unknown.`),
+    panel.getByText(
+      `Tracks found: ${left(1_893, 'ASR')} automatic, ${left(1_034, 'MANUAL')} manual, ${left(192, 'UNKNOWN')} unknown.`,
+    ),
   ).toBeVisible({ timeout: 60_000 });
   await expect(panel.getByText('Audit running')).toBeHidden();
   expect(ext.problems).toEqual([]);

@@ -11,6 +11,37 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## All caption tracks, version 0.9.0
+
+26 November 2026. **Requirement changed by the user: remove all caption tracks**, automatic, uploaded and created,
+in every language. Real deletion stays disabled.
+
+- The planner targets every track of every kind. It leaves out only a track that is not identified beyond doubt,
+  whose latest inspection failed, that is still processing, already removed, or of a language not chosen. Tracks
+  without a language form one group.
+- Approval states how many automatic, uploaded and unidentified tracks it covers; the worker refuses any difference.
+- Before each simulated removal: the stored record and a fresh look must identify the same track, unchanged. After:
+  it must be gone and every other track identical. The pretend platform removes any track it has.
+- Classification stays, for reports only. Panel wording no longer calls manual tracks protected.
+- Work list: has subtitles, no subtitles or unclear; languages of every track.
+- Tests now remove automatic, uploaded, forced, unrecognised and unidentified tracks in the simulation, and prove the
+  next audit is short by exactly those, of each kind.
+- Unchanged: queue, pause, resume, emergency stop, checkpoints, duplicate prevention, reports, permissions, flags.
+  No command, port or method can change a video, its title, thumbnail or visibility.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium (demo data and stand-in pages only):
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 696 passed, 0 failed, 32 files
+- Browser tests: 57 passed, 0 failed
+- Large-channel tests: 3 passed, 0 failed, after fixing the test itself: it looked for the old heading "Automatic
+  tracks to include". The full simulation now removes about 2,900 tracks instead of 1,700 and took 210 to 255 s, so
+  its limit was raised from 300 to 500 s in proportion. No limit on speed per track was loosened
+- Security audit and production build: pass, 10 files, identical to the tested build. `npm audit`: 0 vulnerabilities
+- Ten safety rules of the new planner and checks were broken one at a time in a copy: nine were caught at once, the
+  tenth (the reason given for a track still processing) after a test was added
+- GitHub CI: see the Actions page. Earlier runs were refused by the account's billing restriction
+
 ## Work without owner login, version 0.8.0
 
 25 and 26 November 2026. **Permanent constraint recorded: owner login is not possible.** Every question, requirement and

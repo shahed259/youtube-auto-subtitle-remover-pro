@@ -60,7 +60,9 @@ evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a
 - [ ] Inventory of 2,000+ videos is resumable and de-duplicated
 - [ ] Caption inspection is read-only, proven by a DOM-mutation test
 
-## Phase 3: ASR detection
+## Phase 3: Track classification (for reports since 26 November 2026)
+
+Removal no longer depends on it: every kind is removed alike.
 
 - [x] Output is `ASR`, `MANUAL` or `UNKNOWN`; only strong evidence yields `ASR`
 - [x] Language, position or label text alone never yields `ASR`; conflicting evidence yields `UNKNOWN`
@@ -88,7 +90,8 @@ Mock removal may be built any time after Phase 4. **Live entry, all required:**
 
 Mock, done 25 November 2026:
 
-- [x] Only confirmed ASR tracks, in videos with nothing unidentified, can be targets
+- [x] Every exactly identified, settled track can be a target, of any kind (26 November 2026)
+- [x] Approval names how many of each kind; a different count is refused
 - [x] Pause, resume, cancel, emergency stop, crash recovery
 - [x] Fresh re-check immediately before each simulated removal
 - [x] Per-job approval naming count and languages, recomputed and compared
@@ -98,7 +101,7 @@ Mock, done 25 November 2026:
 Live: nothing started.
 
 **Removal by a person, with tracking** (not built). Needs B9, the user's explicit approval, and a design that: shows
-one video at a time, refuses mixed and unclear ones, asks for a fresh look first, records only what the person did,
+one video at a time, refuses unclear ones, asks for a fresh look first, records only what the person did,
 never calls it verified without a second look, and looks again days later (B5).
 
 ## Phase 6: Dashboard

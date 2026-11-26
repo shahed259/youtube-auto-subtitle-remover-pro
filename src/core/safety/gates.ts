@@ -52,7 +52,7 @@ export function evaluateSafety(input: SafetyInputs): SafetyVerdict {
       passed: input.capabilityVerified,
       reason: input.capabilityVerified
         ? 'Verified.'
-        : 'Not shown that automatic tracks can be removed with Editor access.',
+        : 'Not shown that caption tracks can be removed with Editor access.',
     },
     {
       id: 'channel',

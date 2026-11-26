@@ -36,7 +36,7 @@ const compare = (panel: Page) =>
 
 async function note(panel: Page, finding: string, basis: string) {
   await panel.getByRole('radio', { name: finding, exact: true }).check();
-  await panel.getByLabel('How do you know?').selectOption({ label: basis });
+  await panel.getByLabel(/^Kind known how/).selectOption({ label: basis });
   await button(panel, 'Save and next').click();
 }
 
@@ -75,11 +75,11 @@ test('a list is added, worked through by hand, saved and put back', async ({ ext
   await expect(panel.getByText('This video is open in Studio.')).toBeVisible();
   await panel.getByRole('radio', { name: 'Automatic only', exact: true }).check();
   await panel
-    .getByLabel('How do you know?')
+    .getByLabel(/^Kind known how/)
     .selectOption({ label: 'I or a colleague uploaded them' });
   await expect(panel.getByText('How you know does not fit what you found.')).toBeVisible();
   await expect(button(panel, 'Save and next')).toBeDisabled();
-  await panel.getByLabel(/^Languages of automatic/).fill('en, bn');
+  await panel.getByLabel(/^Languages of all tracks/).fill('en, bn');
   await note(panel, 'Automatic only', 'Nobody ever uploaded any');
   await expect(panel.getByText('1 of 2 videos checked')).toBeVisible();
 
@@ -104,7 +104,7 @@ test('a list is added, worked through by hand, saved and put back', async ({ ext
   await panel.getByRole('checkbox', { name: /names my videos/ }).check();
   const csv = await download(panel, 'Save file');
   expect(csv.name).toMatch(/^work-list_\d{4}-\d\d-\d\d\.csv$/);
-  expect(csv.text).toContain(`${ID(2)},candidate,automatic-only,never-uploaded,en bn,`);
+  expect(csv.text).toContain(`${ID(2)},has-subtitles,automatic-only,never-uploaded,en bn,`);
   expect(csv.text.match(/,UNKNOWN,false/g)).toHaveLength(2);
   await button(panel, 'Save backup').click();
   await panel.getByRole('checkbox', { name: /names my videos/ }).check();
@@ -210,7 +210,7 @@ test('2,500 real videos stay quick, and the screen fits the panel', async ({ ext
   await expect(panel.getByText('Video 1 of 2,500')).toBeVisible();
   const rows = panel.getByRole('region', { name: 'Work list videos' }).getByRole('listitem');
   expect(await rows.count()).toBeLessThan(40);
-  await panel.getByLabel('Show').selectOption('candidate');
+  await panel.getByLabel('Show').selectOption('has-subtitles');
   await expect(panel.getByText('0 videos', { exact: true })).toBeVisible();
   await panel.getByLabel('Show').selectOption('all');
   await panel.getByText('Add videos', { exact: true }).click();

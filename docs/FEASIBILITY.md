@@ -10,7 +10,7 @@ downloaded page.
 | Official API with Editor / Editor (Limited) | **Not supported**                                         |
 | Official API with the owner signed in       | **Closed.** Not possible on this project, permanently     |
 | Automated bulk clicking in Studio           | **Prohibited** without YouTube's prior written permission |
-| A person deleting captions in Studio        | Documented. Whether an **Editor** may: not stated         |
+| A person deleting captions in Studio        | Documented per language. For **Editors**: not stated      |
 | A person noting what they see in Studio     | Feasible. Built in 0.8.0 (work list)                      |
 | Private Studio endpoints                    | **Prohibited**                                            |
 | Offline audit tool, queue, reports          | Feasible                                                  |
@@ -87,16 +87,16 @@ This is an engineering reading of the policies, not legal advice.
 
 ## Blockers
 
-| ID  | Blocker                                                 | Who can clear it | What clears it                                                |
-| --- | ------------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
-| B1  | Editor roles cannot use YouTube APIs                    | Nobody: closed   | Owner login is not possible. Never asked for, never waited on |
-| B2  | A program acting in Studio needs written permission     | YouTube          | The written permission                                        |
-| B5  | Whether a removed automatic track comes back: unknown   | Evidence         | Looking again days after an allowed, hand-made removal        |
-| B6  | No evidence of what Studio pages show                   | User             | Stage 2 records and pictures, then page structure             |
-| B7  | A program reading Studio may be "automated means"       | YouTube          | B2. Until then: address bar only                              |
-| B8  | Name uses "YouTube"; branding rules not yet reviewed    | User             | Review before any Chrome Web Store submission                 |
-| B9  | Whether an Editor can remove an automatic track by hand | Evidence         | Stage 2 item 8: the entries of the subtitle menu, only read   |
-| B10 | No list of the channel's 2,000+ videos                  | User             | Exports from Studio, or any list of their own                 |
+| ID  | Blocker                                              | Who can clear it | What clears it                                                |
+| --- | ---------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
+| B1  | Editor roles cannot use YouTube APIs                 | Nobody: closed   | Owner login is not possible. Never asked for, never waited on |
+| B2  | A program acting in Studio needs written permission  | YouTube          | The written permission                                        |
+| B5  | Whether removed automatic tracks come back: unknown  | Evidence         | Looking again days after an allowed, hand-made removal        |
+| B6  | No evidence of what Studio pages show                | User             | Stage 2 records and pictures, then page structure             |
+| B7  | A program reading Studio may be "automated means"    | YouTube          | B2. Until then: address bar only                              |
+| B8  | Name uses "YouTube"; branding rules not yet reviewed | User             | Review before any Chrome Web Store submission                 |
+| B9  | Whether an Editor can remove caption tracks          | Evidence         | Stage 2 item 8 on an automatic and a manual track, only read  |
+| B10 | No list of the channel's 2,000+ videos               | User             | Exports from Studio, or any list of their own                 |
 
 B3 and B4 concerned the API and are closed with B1. Live removal by a program needs B2, B6, B7 and B9. Removal by a
 person needs B9 and the user's explicit approval, and is not supported by the extension yet.
@@ -175,10 +175,31 @@ The classifier uses none of these.
 | Blocked until YouTube's written permission | Any program reading or acting in Studio; unattended work                                                     |
 | Not possible with this access              | The official API; `CONFIRMED_ASR` or `CONFIRMED_MANUAL` on the real channel as the rules stand               |
 
+## Requirement change, 26 November 2026: remove all caption tracks
+
+The goal is removing every removable caption track, automatic or uploaded, in every language. Telling automatic
+from manual is no longer needed, which removes the largest blocker (no documented way to tell them apart).
+
+| Question                                    | Answer from the official pages                                                                                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How does a person remove a track in Studio? | Subtitles, the video, then for the language "in the 'Subtitles' column, select Options ... and then Delete", then "Delete captions"                         |
+| Can an Editor do that?                      | Not stated. Editor: "Can edit everything"; "Can't delete channel or published content". The page names deleting subtitles only for the Subtitle Editor role |
+| Can it be undone?                           | Not stated. Treat it as permanent                                                                                                                           |
+| Do automatic captions come back afterwards? | Not stated (B5)                                                                                                                                             |
+| Many videos at once?                        | No bulk caption deletion is described. A program doing it needs YouTube's written permission (B2)                                                           |
+
+What this means:
+
+- **Technically available today:** a person removing tracks one language and one video at a time in Studio, if their
+  role allows it. Whether an Editor's role does is B9, checked by looking at the menu without clicking.
+- **Permitted for a program:** nothing, without YouTube's written permission.
+- **Before removing uploaded tracks:** they are someone's work and cannot be restored from Studio as far as Help
+  says. Keep your own copies of the subtitle files you have. Whether Studio offers a download is not stated.
+
 ## Route
 
 1. **Work list (built).** The user's own list; they open each page; the extension keeps their place, checks that
    the right video is open, and records what they saw.
-2. **Evidence (Stage 2).** Which marks are reliable for automatic and for uploaded tracks, and what the menu offers.
+2. **Evidence (Stage 2).** What the subtitle menu offers an Editor (B9), and how tracks are listed per video.
 3. **Written permission (B2).** Only with it: a reader behind `liveStudioRead`, then anything unattended.
 4. **Removal by a person, with tracking.** Only after B9 and explicit approval. Not built.

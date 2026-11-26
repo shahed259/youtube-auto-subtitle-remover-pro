@@ -16,8 +16,8 @@ export const AUDIT_LABEL: Record<CaptionAudit, { text: string; tone: Tone }> = {
 
 export const VERDICT_LABEL: Record<Verdict, { text: string; tone: Tone }> = {
   ASR: { text: 'Automatic', tone: 'violet' },
-  MANUAL: { text: 'Manual, protected', tone: 'info' },
-  UNKNOWN: { text: 'Unknown, protected', tone: 'warn' },
+  MANUAL: { text: 'Manual', tone: 'info' },
+  UNKNOWN: { text: 'Kind unknown', tone: 'warn' },
 };
 
 /** What the job covered when it started. Worded so it stays true after the job ends. */
@@ -49,12 +49,9 @@ export function countLabels(kind: JobKind): Record<'done' | 'skipped' | 'failed'
 }
 
 export const EXCLUSION_LABEL: Record<Exclusion, string> = {
-  manual: 'Manual',
-  unknown: 'Unidentified',
-  'in-review-video': 'Automatic, but the video needs review',
-  'language-unknown': 'Automatic, language unknown',
-  'audit-failed': 'Automatic, latest inspection failed',
-  'outdated-rules': 'Audited with older rules',
+  'not-identified': 'Not identified beyond doubt',
+  'audit-failed': 'Latest inspection failed',
+  processing: 'Still processing',
   'already-simulated': 'Already removed in a simulation',
   'language-not-selected': 'Language not selected',
 };

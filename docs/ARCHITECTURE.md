@@ -25,7 +25,7 @@ need the owner, and the API adapter (4) is optional and inactive.
 | 3   | Studio DOM adapter              | `src/core/studio` (contract only)                                 | No adapter; blocked by B6/B7      |
 | 4   | Official API adapter (optional) | `src/adapters/youtube-api`                                        | Optional, inactive, not built     |
 | 5   | Video inventory engine          | `src/background/services.ts`                                      | Mock import done; live in Phase 2 |
-| 6   | ASR classification engine       | `src/core/classification`                                         | Phase 3 done                      |
+| 6   | Track classification (reports)  | `src/core/classification`                                         | Phase 3 done                      |
 | 7   | Authorization and safety engine | `src/core/safety`                                                 | Phase 1: all gates, locked        |
 | 8   | Persistent queue engine         | `src/core/queue`, `src/data/job-store.ts`, `src/background/queue` | Phase 4 done                      |
 | 9   | Guarded removal engine          | `src/core/removal`, `simulation-handler.ts`                       | Simulation done; live not started |
@@ -64,8 +64,9 @@ Paths for unstarted components are planned and do not exist yet.
 | Reported for another video, or twice with different details        | `UNKNOWN`                        |
 | Any entry unreadable                                               | Inspection fails, nothing stored |
 
-Language, label and position never establish a verdict. `eligible` also requires a known language. It
-is a record of evidence, **not** permission to remove anything. Raw evidence and the rules version are
+Since 26 November 2026 the verdict serves reports only: removal covers every kind. Language, label and
+position never establish a verdict. `eligible` is kept for reports and means "confirmed automatic, known
+language"; nothing reads it to decide a removal. Raw evidence and the rules version are
 stored with every verdict.
 
 ### Caption status
@@ -95,7 +96,7 @@ user opens a page by hand or by one link -> Chrome reports its address -> note a
 - `core/worklist`: IDs, what a person saw, how they know. No title, name, permission or removal field exists.
 - A note is refused by the background unless that video is in front, so it cannot land on another video.
 - Links use the address section of a page the user had open. Without one there is no link.
-- States: to check, automatic by the person's account, mixed, protected, unclear. None is eligible for anything.
+- States: to check, has subtitles, no subtitles, unclear. Which kind they are is kept for reports. None permits anything.
 - Nothing that runs jobs, removes, classifies or runs in the page may import it; a test checks.
 
 ## Queue (Phase 4)
@@ -134,14 +135,16 @@ Neither needs an extra permission.
 The pretend platform (`simRemovals`) is separate from the job's own records, so results are read back
 rather than assumed. One item is one track, and one item runs at a time.
 
-1. **Plan** (`buildPlan`, pure). Each track is a target or is excluded for one stated reason. A video
-   with any unidentified track is excluded whole.
-2. **Approve.** The panel shows the plan; the worker rebuilds it and refuses any difference.
-3. **Check.** Stored evidence again, then a fresh look that must agree and be unchanged. Otherwise the
-   item is `skipped`.
+1. **Plan** (`buildPlan`, pure). Every track of every kind is a target unless one reason excludes it: not
+   identified beyond doubt (record damaged, or reported twice differently, or for another video), latest
+   inspection failed, still processing, already removed, or its language not chosen.
+2. **Approve.** The panel shows the plan with how many tracks of each kind it holds; the worker rebuilds it
+   and refuses any difference, including in those counts.
+3. **Check.** The stored record again, then a fresh look that must find the same track, unchanged and
+   identified beyond doubt. Otherwise the item is `skipped`.
 4. **Begin.** `beginWrite` re-checks stop, job, lock and attempt, and stores that a write is starting,
    in one transaction. A crash before this point costs nothing; after it, the item is `uncertain`.
-5. **Remove** on the pretend platform, which also refuses anything that is not automatic.
+5. **Remove** on the pretend platform, which refuses any track it does not have.
 6. **Verify.** The track must be gone and every other track identical. Still there or unreadable:
    `uncertain`, pause. Another track changed: `uncertain`, hard stop.
 

@@ -41,7 +41,7 @@ const COLUMNS = [
   'state',
   'what_a_person_saw',
   'how_they_know',
-  'automatic_languages',
+  'subtitle_languages',
   'checked_at',
   'classification',
   'may_be_removed',

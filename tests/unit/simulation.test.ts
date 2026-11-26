@@ -7,7 +7,7 @@ import type { Services } from '@/background/services';
 import type { CaptionObservation } from '@/core/classification/evidence';
 import type { Command } from '@/core/messaging/protocol';
 import { JobSchema, type ApprovedPlan, type Job } from '@/core/queue/models';
-import { buildPlan } from '@/core/removal/plan';
+import { buildPlan, isIdentified } from '@/core/removal/plan';
 import { simulationAllowed } from '@/core/safety/gates';
 import type { AppDatabase } from '@/data/db';
 import { gate, ProbeAdapter, until } from './helpers/queue';
@@ -111,15 +111,28 @@ async function runToEnd({ services, send }: Env, jobId: string) {
   }
 }
 
-async function assertProtected({ db, removals }: Env) {
-  for (const ref of removals) expect(kindOf(ref)?.toLowerCase()).toBe('asr');
-  for (const { trackRef } of await db.simRemovals.toArray()) {
-    expect(kindOf(trackRef)?.toLowerCase()).toBe('asr');
+/** Every removal was a real demo track that the approved plan named, whatever its kind. */
+async function assertOnlyPlanned({ db, removals }: Env, planned: readonly string[]) {
+  const allowed = new Set(planned);
+  for (const ref of removals) {
+    expect(allowed.has(ref), ref).toBe(true);
+    expect(exists(ref), ref).toBe(true);
   }
+  for (const { trackRef } of await db.simRemovals.toArray())
+    expect(allowed.has(trackRef)).toBe(true);
 }
 
+function exists(trackRef: string): boolean {
+  const [, index, n] = /video-(\d{6})\/track-(\d+)$/.exec(trackRef) ?? [];
+  return SCENARIOS[pickScenario(Number(index))][Number(n) - 1] !== undefined;
+}
+
+/** The kinds the demo defines for the tracks that were removed. */
+const kindsRemoved = (removals: readonly string[]) =>
+  new Set(removals.map((ref) => kindOf(ref)?.toLowerCase() ?? 'none'));
+
 describe('complete simulation', () => {
-  it('removes confirmed automatic tracks only, and accounts for every one, despite faults', async () => {
+  it('removes every identified track of every kind, and accounts for every one, despite faults', async () => {
     const env = await audited({
       size: 400,
       faults: { refused: 0.03, lostBefore: 0.02, lostAfter: 0.02, silent: 0.02 },
@@ -132,7 +145,18 @@ describe('complete simulation', () => {
     expect(checks).toBeGreaterThan(2);
     expect(job.counts.done + job.counts.failed).toBe(job.total);
     expect(job.counts.failed).toBeGreaterThan(0);
-    await assertProtected(env);
+    await assertOnlyPlanned(
+      env,
+      plan.targets.map((target) => target.trackRef),
+    );
+    // Automatic, uploaded, forced, unrecognised and unidentified tracks are all among them.
+    expect([...kindsRemoved(env.removals)].sort()).toEqual([
+      'asr',
+      'forced',
+      'none',
+      'standard',
+      'translated',
+    ]);
 
     // "Done" means gone from the pretend platform, and "failed" means still there. No exceptions.
     const gone = new Set((await env.db.simRemovals.toArray()).map((r) => r.trackRef));
@@ -165,10 +189,10 @@ describe('complete simulation', () => {
     expect(job.batches).toBe((await env.services.jobs.checkpoints(jobId)).length);
   });
 
-  it('shows the result in the next audit, with manual tracks untouched', async () => {
+  it('shows the result in the next audit: exactly the planned tracks of each kind are gone', async () => {
     const env = await audited({ size: 200 });
     const before = await env.services.inventory.trackCounts(channelId);
-    const { targets } = await planOf(env.services);
+    const { byKind, excluded } = await planOf(env.services);
     const { jobId } = await simulate(env);
     await runToEnd(env, jobId);
     await env.send({
@@ -178,11 +202,16 @@ describe('complete simulation', () => {
       scope: 'all',
     });
     await env.services.queue.idle();
+    expect(byKind.manual).toBeGreaterThan(0);
     expect(await env.services.inventory.trackCounts(channelId)).toEqual({
-      asr: before.asr - targets.length,
-      manual: before.manual,
-      unknown: before.unknown,
+      asr: before.asr - byKind.asr,
+      manual: before.manual - byKind.manual,
+      unknown: before.unknown - byKind.unknown,
     });
+    // Only what was left out remains: tracks still processing, here.
+    const left = Object.values(excluded).reduce((a, b) => a + b, 0);
+    const after = await env.services.inventory.trackCounts(channelId);
+    expect(after.asr + after.manual + after.unknown).toBe(left);
     await env.send({ type: 'demo.load', count: 200 });
     expect(await env.db.simRemovals.count()).toBe(0);
     expect(await env.db.operations.count()).toBe(0);
@@ -190,21 +219,28 @@ describe('complete simulation', () => {
 });
 
 describe('planning and approval', () => {
-  it('puts every track in exactly one bucket and never targets a protected one', async () => {
+  it('puts every track in exactly one bucket, and targets only identified, settled ones', async () => {
     const env = await audited({ size: 1_000 });
     const { videos, tracks } = await env.services.inventory.planInputs(channelId);
     const plan = buildPlan(videos, tracks, null);
-    const excluded = Object.values(plan.protected).reduce((a, b) => a + b, 0);
+    const excluded = Object.values(plan.excluded).reduce((a, b) => a + b, 0);
     expect(plan.targets.length + excluded).toBe(tracks.length);
-    expect(plan.protected.manual).toBe(tracks.filter((t) => t.verdict === 'MANUAL').length);
-    expect(plan.protected.unknown).toBe(tracks.filter((t) => t.verdict === 'UNKNOWN').length);
-    expect(plan.protected['in-review-video']).toBeGreaterThan(0);
-    expect(plan.protected['language-unknown']).toBeGreaterThan(0);
-    const review = new Set(videos.filter((v) => v.captionAudit === 'review').map((v) => v.videoId));
-    for (const t of plan.targets) {
-      expect(kindOf(t.trackRef)?.toLowerCase()).toBe('asr');
-      expect(review.has(t.videoId)).toBe(false);
+    // Kind is no reason to leave a track out.
+    expect(plan.byKind.asr).toBeGreaterThan(0);
+    expect(plan.byKind.manual).toBeGreaterThan(0);
+    expect(plan.byKind.unknown).toBeGreaterThan(0);
+    expect(plan.byKind.asr + plan.byKind.manual + plan.byKind.unknown).toBe(plan.targets.length);
+    expect(plan.excluded.processing).toBeGreaterThan(0);
+    expect(plan.approval?.kinds).toEqual(plan.byKind);
+    const byRef = new Map(tracks.map((track) => [track.trackRef, track]));
+    for (const target of plan.targets) {
+      const track = byRef.get(target.trackRef);
+      if (!track) throw new Error('missing');
+      expect(isIdentified(track)).toBe(true);
+      expect(track.evidence.status?.toLowerCase() ?? 'serving').toBe('serving');
     }
+    // Tracks without a language are one group the person can choose.
+    expect(plan.byLanguage.some((l) => l.languageTag === 'und')).toBe(true);
   });
 
   it('limits itself to the chosen languages', async () => {
@@ -222,6 +258,8 @@ describe('planning and approval', () => {
     ['digest', (p: ApprovedPlan) => ({ ...p, digest: '0'.repeat(14) })],
     ['languages', (p: ApprovedPlan) => ({ ...p, languages: ['en'] })],
     ['videos', (p: ApprovedPlan) => ({ ...p, videos: p.videos + 1 })],
+    ['kinds', (p: ApprovedPlan) => ({ ...p, kinds: { asr: 0, manual: 0, unknown: p.tracks } })],
+    ['missing kinds', ({ kinds: _kinds, ...p }: ApprovedPlan) => p],
   ])('refuses an approval whose %s does not match', async (_name, tamper) => {
     const env = await audited();
     const { approval } = await planOf(env.services);
@@ -234,7 +272,10 @@ describe('planning and approval', () => {
     const { approval, targets } = await planOf(env.services);
     const first = targets[0];
     if (!first) throw new Error('empty');
-    await env.db.tracks.update([first.videoId, first.trackRef], { verdict: 'MANUAL' });
+    // The same tracks, but one is now of another kind: what was approved no longer holds.
+    const track = await env.db.tracks.get([first.videoId, first.trackRef]);
+    const other = track?.verdict === 'MANUAL' ? 'ASR' : 'MANUAL';
+    await env.db.tracks.update([first.videoId, first.trackRef], { verdict: other });
     await expect(simulate(env, approval)).rejects.toThrow('INVALID_STATE');
   });
 
@@ -293,7 +334,7 @@ describe('each guard holds without help from the others', () => {
     const { videos, tracks } = await env.services.inventory.planInputs(channelId);
     const plan = buildPlan(videos, tracks, null);
     expect(plan.targets.some((t) => t.videoId === first.videoId)).toBe(false);
-    expect(plan.protected['audit-failed']).toBeGreaterThan(0);
+    expect(plan.excluded['audit-failed']).toBeGreaterThan(0);
   });
 
   it('storage refuses a simulation on a real channel', async () => {
@@ -355,16 +396,11 @@ describe('checks before each removal', () => {
 
   it.each([
     ['ALREADY_ABSENT', () => []],
-    [
-      'NOT_CONFIRMED_ASR',
-      (o) => o.map((t) => ({ ...t, trackKind: 'standard', label: 'English', studioMarker: null })),
-    ],
-    [
-      'VIDEO_HAS_UNKNOWN',
-      (o) => [...o, { ...o[0], trackRef: 'extra', trackKind: null } as CaptionObservation],
-    ],
-    ['VIDEO_HAS_UNKNOWN', (o) => o.map((t) => ({ ...t, studioMarker: 'creator' as const }))],
+    // Its kind changed: whatever it is now, it is not what was looked at.
+    ['EVIDENCE_CHANGED', (o) => o.map((t) => ({ ...t, trackKind: 'translated' }))],
     ['EVIDENCE_CHANGED', (o) => o.map((t) => ({ ...t, label: `${t.label} v2` }))],
+    // The same track reported twice, differently: it cannot be told apart.
+    ['NOT_IDENTIFIED', (o) => [...o, ...o.map((t) => ({ ...t, label: `${t.label} x` }))]],
   ] as [string, (o: CaptionObservation[]) => CaptionObservation[]][])(
     'leaves the track alone: %s',
     async (code, edit) => {
@@ -382,10 +418,10 @@ describe('checks before each removal', () => {
   );
 
   it.each([
-    ['rulesVersion', { rulesVersion: 999 }],
-    ['verdict', { verdict: 'MANUAL' as const }],
-    ['eligibility', { eligible: false }],
-  ])('re-reads stored evidence: changed %s', async (_name, patch) => {
+    ['already removed', { simulatedRemovalAt: new Date(0).toISOString() }],
+    ['identity in doubt', { reasons: ['duplicate-conflict' as const] }],
+    ['inspection failed', { channelId: 'mock:channel-0002' }],
+  ])('re-reads the stored record: %s', async (_name, patch) => {
     const env = await audited({ size: 12 });
     const g = gate();
     env.setHook(async (id, next, signal) => {
@@ -397,25 +433,45 @@ describe('checks before each removal', () => {
     g.open();
     await env.services.queue.idle();
     const job = await env.services.jobs.require(jobId);
-    // The first item may already have read its evidence; every later one must see the change.
+    // The first item may already have read its record; every later one must see the change.
     expect(job.counts.skipped).toBeGreaterThanOrEqual(job.total - 1);
   });
 
-  it('the pretend platform itself refuses protected tracks', async () => {
+  it('leaves a track alone that started processing after the plan, and says why', async () => {
+    const env = await audited({ size: 12 });
+    const g = gate();
+    env.setHook(async (id, next, signal) => {
+      await g.opened;
+      return next(id, signal);
+    });
+    const { jobId } = await simulate(env);
+    await env.db.tracks.toCollection().modify((track) => {
+      track.evidence = { ...track.evidence, status: 'syncing' };
+    });
+    g.open();
+    await env.services.queue.idle();
+    const skipped = await env.services.jobs.items(jobId, 'skipped');
+    const job = await env.services.jobs.require(jobId);
+    expect(skipped.length).toBeGreaterThanOrEqual(job.total - 1);
+    expect(skipped.every((item) => item.error?.code === 'STILL_PROCESSING')).toBe(true);
+  });
+
+  it('the pretend platform removes any track it has, and refuses anything else', async () => {
     const state = new MemorySimState();
     const remover = new MockRemover(state);
-    let refused = 0;
+    let removed = 0;
     for (let i = 0; i < 300; i += 1) {
       const id = `mock:video-${String(i).padStart(6, '0')}`;
       const tracks = SCENARIOS[pickScenario(i)];
       for (let n = 1; n <= tracks.length; n += 1) {
-        const ref = `${id}/track-${n}`;
-        if (kindOf(ref)?.toLowerCase() === 'asr') continue;
-        await expect(remover.removeTrack(id, ref)).rejects.toThrow('refusal');
-        refused += 1;
+        await remover.removeTrack(id, `${id}/track-${n}`);
+        removed += 1;
       }
+      await expect(remover.removeTrack(id, `${id}/track-${tracks.length + 1}`)).rejects.toThrow(
+        'refusal',
+      );
     }
-    expect(refused).toBeGreaterThan(50);
+    expect(removed).toBeGreaterThan(300);
     await expect(remover.removeTrack('abcdefghijk', 'abcdefghijk/track-1')).rejects.toThrow();
     await expect(
       remover.removeTrack('mock:video-000000', 'mock:video-000001/track-1'),
@@ -446,9 +502,9 @@ describe('checks after each removal', () => {
     const env = await audited({ size: 60 });
     env.setHook(async (id, next, signal) => {
       const tracks = await next(id, signal);
-      // After a removal, a manual track vanishes as well.
+      // After a removal, every other track of the video vanishes as well.
       return env.removals.some((ref) => ref.startsWith(id))
-        ? tracks.filter((t) => t.trackKind !== 'standard')
+        ? tracks.filter((t) => env.removals.includes(t.trackRef))
         : tracks;
     });
     const { jobId } = await simulate(env);

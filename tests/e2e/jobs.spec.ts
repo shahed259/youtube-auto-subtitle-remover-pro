@@ -52,19 +52,19 @@ test('audits the whole demo channel, retries failures, and explains every verdic
   await expect(retry).toBeVisible();
 
   await tab(panel, 'Overview').click();
-  await expect(panel.getByText(/videos have automatic subtitles/)).toBeVisible();
+  await expect(panel.getByText(/videos have subtitles of some kind/)).toBeVisible();
   await expect(panel.getByText('2,492 of 2,500 videos inspected. Audit finished.')).toBeVisible();
 
   await tab(panel, 'Videos').click();
   await panel.getByRole('combobox').selectOption('mixed');
   await panel.getByRole('listitem').first().getByRole('button').click();
-  await expect(panel.getByText('Manual, protected').first()).toBeVisible();
+  await expect(panel.getByText('Manual', { exact: true }).first()).toBeVisible();
   await expect(panel.getByText('YouTube reports this track as speech recognition.')).toBeVisible();
   await button(panel, 'All videos').click();
 
   await panel.getByRole('combobox').selectOption('review');
   await panel.getByRole('listitem').first().getByRole('button').click();
-  await expect(panel.getByText('Unknown, protected').first()).toBeVisible();
+  await expect(panel.getByText('Kind unknown').first()).toBeVisible();
   await expect(panel.getByText('Removal locked')).toBeHidden();
   expect(ext.problems).toEqual([]);
 });

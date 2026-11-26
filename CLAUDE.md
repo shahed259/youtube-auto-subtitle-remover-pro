@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Permanent instructions for this project: **YouTube Auto-Subtitle Bulk Remover Pro**, a Manifest V3
-Chrome extension that finds (and, only once authorized, removes) YouTube's automatic subtitles.
+Chrome extension that inventories caption tracks and plans removal of **all** of them, of every kind
+(automatic, uploaded, created, every language). Real removal exists only once authorized and approved.
 
 ## Permanent constraint: no owner login
 
@@ -18,8 +19,9 @@ and where automation is not permitted, the best compliant workflow done by a per
 
 ## Safety rules (never weaken)
 
-1. Never delete videos, edit metadata, or touch manual or unknown caption tracks. Only confirmed ASR
-   tracks can ever be eligible; uncertain means ineligible.
+1. Never delete videos or change titles, descriptions, thumbnails, visibility or any other video setting.
+   Caption tracks of every kind may be removal targets, but only a track identified exactly, from a
+   successful look, and not still processing. A track whose identity is in doubt is never a target.
 2. No undocumented or private YouTube endpoints. No reading of passwords, cookies or tokens.
 3. No bypassing of permissions, rate limits, CAPTCHA or other controls.
 4. No live removal code until every Phase 5 entry criterion in `docs/IMPLEMENTATION_PLAN.md` is met
@@ -41,6 +43,9 @@ Changing any of them is a security decision: update `docs/SECURITY.md` and tell 
 - Demo data and mock adapters only. Never modify the user's real channel.
 - 25 November 2026: simulated removal on demo data is approved. Live deletion is not. The app stays in
   audit-only mode until real Studio integration and authorization are verified.
+- 26 November 2026: **the goal is removing all caption tracks**, automatic and manual alike. Kind is for
+  reporting only and never decides eligibility. Real deletion stays disabled until authorization,
+  capability verification and the user's explicit approval exist.
 - 25 November 2026: never export complete authenticated HTML. Evidence stays local and is reviewed by the
   user before any export. No private evidence on GitHub.
 
@@ -92,6 +97,7 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
 - The guided workflow never asks for a saved page. Page structure is on hold until the user decides.
 - Stage results are either USER-REPORTED or automated; never write one as the other.
 - `NO_CAPTIONS` and `CONFIRMED_*` come only from documented API fields. Pages and people give `UNKNOWN`.
+  Classification serves reports. Removal eligibility is `exclusionOf` in `src/core/removal/plan.ts` only.
 - Adapters parse plain `PageNode` data. Never hand one a live page.
 - Test fixtures for Studio pages must look invented, so nobody takes them for evidence.
 - The work list (`workItems`) is the user's notebook about real videos. Jobs, removal, classification, adapters and

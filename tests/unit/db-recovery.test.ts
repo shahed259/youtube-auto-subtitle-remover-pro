@@ -248,7 +248,7 @@ describe('damaged records', () => {
     expect((await check(db)).ok).toBe(true);
   });
 
-  it('a damaged verdict never becomes a target', async () => {
+  it('a damaged record never becomes a target', async () => {
     const { r } = await withJobs();
     const manual = await r.db.tracks
       .where('[channelId+verdict]')
@@ -262,8 +262,10 @@ describe('damaged records', () => {
       return buildPlan(videos, tracks, null).targets.some((t) => t.trackRef === manual.trackRef);
     };
     expect(await planned()).toBe(true);
-    // Stored as automatic and eligible, but the evidence says a person made it.
+    // Its kind does not matter any more; who it belongs to does.
     await r.db.tracks.update(key, { evidence: { ...manual.evidence, trackKind: 'standard' } });
+    expect(await planned()).toBe(true);
+    await r.db.tracks.update(key, { evidence: { ...manual.evidence, videoId: 'another' } });
     expect(await planned()).toBe(false);
     await r.db.tracks.update(key, { evidence: { ...manual.evidence, trackRef: 'another' } });
     expect(await planned()).toBe(false);

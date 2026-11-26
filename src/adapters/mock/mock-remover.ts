@@ -45,10 +45,9 @@ export class MockRemover implements SimulatedRemover {
     if (!MOCK_VIDEO_ID.test(videoId) || !trackRef.startsWith(`${videoId}/`) || !index || !n) {
       throw new AdapterError('permanent', 'Simulated refusal: not a demo track.');
     }
-    // The pretend platform enforces the rule too, from its own data rather than the caller's word.
-    const track = SCENARIOS[pickScenario(Number(index))][Number(n) - 1];
-    if (track?.trackKind?.toLowerCase() !== 'asr') {
-      throw new AdapterError('permanent', 'Simulated refusal: not an automatic track.');
+    // The pretend platform checks from its own data that the track exists, of whatever kind.
+    if (!SCENARIOS[pickScenario(Number(index))][Number(n) - 1]) {
+      throw new AdapterError('permanent', 'Simulated refusal: no such track.');
     }
 
     let roll = mulberry32(Number(index) * 10 + Number(n) + 900_001)();

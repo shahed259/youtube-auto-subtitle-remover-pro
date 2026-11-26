@@ -75,6 +75,8 @@ export const ApprovedPlanSchema = z.strictObject({
   languages: z.array(z.string().min(1).max(50)).min(1).max(200),
   videos: z.int().positive(),
   tracks: z.int().positive(),
+  /** How many of each kind the person approved. Plans from 0.8.0 and earlier have none. */
+  kinds: VerdictCountsSchema.optional(),
   digest: z.string().regex(/^[0-9a-f]{14}$/),
 });
 export type ApprovedPlan = z.infer<typeof ApprovedPlanSchema>;

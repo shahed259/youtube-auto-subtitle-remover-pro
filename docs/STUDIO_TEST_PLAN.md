@@ -171,7 +171,8 @@ Rows unchanged after F5: yes / no
 Anything unclear or unexpected:
 ```
 
-Item 8, the subtitle menu, opens **Options** on a row only to read its entries: press `Esc` and click none.
+Item 8, the subtitle menu, is now the most important: it shows whether an Editor is offered removal at all (B9). Open
+**Options** on an automatic row and on an uploaded row, only to read the entries: press `Esc` and click none.
 
 Then the same for the other items, in the order the panel lists them, two videos each for the first two.
 

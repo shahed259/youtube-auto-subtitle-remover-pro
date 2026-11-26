@@ -110,8 +110,8 @@ function Groups({
       <div>
         <h2 className="text-base font-semibold">{plural(videoCount, 'video')} to review</h2>
         <p className="mt-1 text-ink-mute">
-          {plural(tracks.length, 'track')} could not be identified. These videos are protected:
-          nothing in them can be removed, not even in a simulation.
+          {plural(tracks.length, 'track')} could not be told automatic or manual. That matters for
+          reports only: removal planning covers every kind alike.
         </p>
       </div>
       <ul className="flex flex-col gap-2">
