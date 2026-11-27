@@ -97,6 +97,8 @@ export const SettingsSchema = z.strictObject({
     .regex(/^[a-z-]{1,40}$/)
     .nullable()
     .default(null),
+  /** The channel the work list belongs to, taken from a channel page the user had open. A hint only. */
+  worklistChannel: z.string().regex(LIVE_CHANNEL_ID).nullable().default(null),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

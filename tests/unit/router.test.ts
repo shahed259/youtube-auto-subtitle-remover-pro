@@ -61,6 +61,15 @@ describe('router', () => {
       'worklist.remove',
       'worklist.clear',
       'worklist.useOpenPage',
+      'worklist.bindChannel',
+      'worklist.setBackup',
+      'worklist.startSession',
+      'worklist.pauseSession',
+      'worklist.resumeSession',
+      'worklist.cancelSession',
+      'worklist.recordRemoval',
+      'worklist.resolve',
+      'worklist.recheck',
     ]);
   });
 

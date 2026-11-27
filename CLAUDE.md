@@ -11,6 +11,17 @@ login, owner credentials or owner OAuth; never depend on or wait for them; never
 adapter stays optional and inactive. Do not treat this as a reason to stop: build what is independently useful,
 and where automation is not permitted, the best compliant workflow done by a person. Do not fabricate detection.
 
+## Capability records (`src/core/studio/capability-records.ts`)
+
+Three separate questions; none follows from another. Change an entry only from what the user reports or provides.
+
+| Question                                   | State         | Finding                                         |
+| ------------------------------------------ | ------------- | ----------------------------------------------- |
+| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
+| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+
 ## Isolation
 
 - Work only inside this repository. Never read or touch any other project on this computer.
@@ -103,6 +114,13 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
 - The work list (`workItems`) is the user's notebook about real videos. Jobs, removal, classification, adapters and
   the page script must never import it. A note needs its video open in front; one click opens one page.
 - The address section for links comes from a page the user had open (`videoSection`), never from a guess.
+- Removal on the real channel is done by the person in Studio, one track at a time. The extension plans scopes,
+  records what the person did and checked, and never deletes, clicks or reads a page. A session needs: the list
+  tied to a channel, that channel's page in front, the exact scope approved with the count typed back, and no
+  emergency stop. A batch needs a passed pilot. Each track is recorded once per session, only for the video in
+  front; "removed" needs all three checks. Records of removals are never rewritten or deleted by other commands.
+- Never call a person's record "verified": it is "removed and checked by you". Never say removed automatic
+  captions cannot come back.
 - Mock identifiers contain `:`; every record carries `source`. Keep mock and live data separable.
 
 ## Workflow

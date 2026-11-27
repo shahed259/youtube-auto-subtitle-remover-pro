@@ -57,6 +57,7 @@ describe('settings', () => {
     expect(SettingsSchema.parse({})).toEqual({
       mode: 'audit',
       videoSection: null,
+      worklistChannel: null,
       emergencyStop: false,
       logLevel: 'info',
     });

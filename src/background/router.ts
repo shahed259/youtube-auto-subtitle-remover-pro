@@ -7,6 +7,7 @@ import {
   type CommandType,
   type Response,
 } from '@/core/messaging/protocol';
+import { pilotPassed, planSession } from '@/core/worklist/session';
 import { assertNotStopped, currentSafety, loadDemo, type Services } from './services';
 
 type Handlers = {
@@ -50,6 +51,24 @@ function createHandlers(services: Services): Handlers {
     return { videoId: address.videoId, section: address.section };
   }
 
+  /** A note about one video while another is in front would be worse than no note. */
+  async function assertOpen(videoId: string): Promise<void> {
+    if ((await openVideo()).videoId !== videoId) {
+      throw new AppError('INVALID_STATE', 'Another video is open in YouTube Studio.');
+    }
+  }
+
+  /** The channel the list is tied to. Removals are refused without one. */
+  async function boundChannel(): Promise<string> {
+    const { worklistChannel } = await settings.get();
+    if (!worklistChannel) {
+      throw new AppError('CHANNEL_UNCONFIRMED', 'Tie the work list to your channel first.');
+    }
+    return worklistChannel;
+  }
+
+  const now = () => new Date().toISOString();
+
   return {
     'system.status': async () => {
       const current = await settings.get();
@@ -70,6 +89,7 @@ function createHandlers(services: Services): Handlers {
       } finally {
         // Even if the stop could not be saved, work that is running must be cut short.
         await queue.emergencyStop();
+        await worklist.pauseActive(now()).catch(() => 0);
         await logger.log('warn', 'safety.stop-engaged');
       }
     },
@@ -119,12 +139,13 @@ function createHandlers(services: Services): Handlers {
       await logger.log('info', 'worklist.restored', { ...result });
       return result;
     },
-    'worklist.review': async ({ type: _type, videoId, ...found }) => {
-      // A note about one video while another is in front would be worse than no note.
-      if ((await openVideo()).videoId !== videoId) {
-        throw new AppError('INVALID_STATE', 'Another video is open in YouTube Studio.');
-      }
-      await worklist.review(videoId, { ...found, checkedAt: new Date().toISOString() });
+    'worklist.review': async ({ type: _type, videoId, tracks, ...found }) => {
+      await assertOpen(videoId);
+      await worklist.review(videoId, {
+        ...found,
+        tracks: tracks.map((track) => ({ ...track, removal: null, recheck: null })),
+        checkedAt: now(),
+      });
       return { count: 1 };
     },
     'worklist.undo': async ({ videoId }) => {
@@ -143,6 +164,92 @@ function createHandlers(services: Services): Handlers {
         throw new AppError('STUDIO_UNAVAILABLE', 'Open the Subtitles page of the video first.');
       }
       return settings.update({ videoSection: section });
+    },
+    'worklist.bindChannel': async () => {
+      const { address } = await services.readStudioConnection();
+      if (!address?.channelId) {
+        throw new AppError('STUDIO_UNAVAILABLE', 'Open a page of your channel in YouTube Studio.');
+      }
+      const open = (await worklist.sessions()).some(
+        (s) => s.state === 'active' || s.state === 'paused',
+      );
+      if (open) throw new AppError('INVALID_STATE', 'Finish or cancel the open session first.');
+      return settings.update({ worklistChannel: address.channelId });
+    },
+    'worklist.setBackup': async ({ videoId, n, backup }) => {
+      await worklist.setBackup(videoId, n, backup);
+      return { count: 1 };
+    },
+    'worklist.startSession': async ({ kind, filter, expected }) => {
+      await assertNotStopped(settings);
+      const channelId = await boundChannel();
+      // The person shows which channel this is, by having its page in front, every time.
+      const { address } = await services.readStudioConnection();
+      if (address?.channelId !== channelId) {
+        throw new AppError(
+          'CHANNEL_UNCONFIRMED',
+          'Open a page of the tied channel in Studio first.',
+        );
+      }
+      const [items, sessions] = await Promise.all([worklist.list(), worklist.sessions()]);
+      if (kind === 'pilot' && filter.only?.length !== 1) {
+        throw new AppError('INVALID_STATE', 'A pilot covers exactly one track.');
+      }
+      if (kind === 'batch' && (filter.only !== null || !pilotPassed(sessions, items))) {
+        throw new AppError('INVALID_STATE', 'Finish a pilot with one checked removal first.');
+      }
+      const plan = planSession(items, filter);
+      if (plan.targets.length === 0) throw new AppError('INVALID_STATE', 'Nothing is in scope.');
+      if (JSON.stringify(plan.scope) !== JSON.stringify(expected)) {
+        throw new AppError('INVALID_STATE', 'The scope changed since you approved it. Look again.');
+      }
+      const at = now();
+      const session = await worklist.startSession({
+        sessionId: crypto.randomUUID(),
+        kind,
+        channelId,
+        state: 'active',
+        filter,
+        scope: plan.scope,
+        targets: plan.targets,
+        createdAt: at,
+        updatedAt: at,
+      });
+      await logger.log('warn', 'worklist.session-started', { kind, tracks: plan.scope.tracks });
+      return session;
+    },
+    'worklist.pauseSession': ({ sessionId }) =>
+      worklist.setSessionState(sessionId, ['active'], 'paused', now()),
+    'worklist.resumeSession': async ({ sessionId }) => {
+      await assertNotStopped(settings);
+      const session = await worklist.session(sessionId);
+      if (session.channelId !== (await boundChannel())) {
+        throw new AppError('CHANNEL_UNCONFIRMED', 'The list is tied to another channel now.');
+      }
+      return worklist.setSessionState(sessionId, ['paused'], 'active', now());
+    },
+    'worklist.cancelSession': ({ sessionId }) =>
+      worklist.setSessionState(sessionId, ['active', 'paused'], 'cancelled', now()),
+    'worklist.recordRemoval': async ({ type: _type, sessionId, videoId, n, ...seen }) => {
+      await assertNotStopped(settings);
+      const session = await worklist.session(sessionId);
+      if (session.channelId !== (await boundChannel())) {
+        throw new AppError('CHANNEL_UNCONFIRMED', 'The list is tied to another channel now.');
+      }
+      await assertOpen(videoId);
+      const next = await worklist.recordRemoval(sessionId, videoId, n, { ...seen, at: now() });
+      await logger.log('info', 'worklist.removal-recorded', { outcome: seen.outcome });
+      return next;
+    },
+    'worklist.resolve': async ({ type: _type, videoId, n, ...seen }) => {
+      await assertOpen(videoId);
+      await worklist.resolve(videoId, n, { ...seen, at: now() });
+      return { count: 1 };
+    },
+    'worklist.recheck': async ({ videoId, n, result }) => {
+      await assertOpen(videoId);
+      await worklist.recheck(videoId, n, result, now());
+      return { count: 1 };
     },
     'data.erase': () =>
       exclusive(async () => {

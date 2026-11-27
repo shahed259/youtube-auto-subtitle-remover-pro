@@ -32,7 +32,7 @@ export const reads: {
   jobs: Pick<JobStore, 'list' | 'items'>;
   reports: Pick<ReportRepository, 'snapshot'>;
   maintenance: Pick<MaintenanceRepository, 'check'>;
-  worklist: Pick<WorklistRepository, 'list'>;
+  worklist: Pick<WorklistRepository, 'list' | 'sessions'>;
 } = {
   settings: new SettingsRepository(db),
   inventory: new InventoryRepository(db),

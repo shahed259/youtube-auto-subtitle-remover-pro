@@ -13,6 +13,7 @@ import {
   type Job,
 } from '@/core/queue/models';
 import { WorkItemSchema } from '@/core/worklist/models';
+import { SessionSchema } from '@/core/worklist/session';
 import type { z } from '@/core/zod';
 import type { AppDatabase } from './db';
 
@@ -57,6 +58,7 @@ export class MaintenanceRepository {
       await read('checkpoints', db.checkpoints.toArray(), CheckpointSchema);
       await read('operations', db.operations.toArray(), OperationSchema);
       await read('workItems', db.workItems.toArray(), WorkItemSchema);
+      await read('workSessions', db.workSessions.toArray(), SessionSchema);
       const channels = await read('channels', db.channels.toArray(), ChannelSchema);
       const videos = await read('videos', db.videos.toArray(), VideoSchema);
       const tracks = await read('tracks', db.tracks.toArray(), CaptionTrackSchema);
@@ -135,7 +137,7 @@ export class MaintenanceRepository {
       }
       let removed = 0;
       for (const table of db.tables) {
-        if (table.name === 'settings' || table.name === 'workItems') continue;
+        if (['settings', 'workItems', 'workSessions'].includes(table.name)) continue;
         removed += await table.count();
         await table.clear();
       }

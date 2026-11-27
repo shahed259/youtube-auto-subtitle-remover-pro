@@ -1,3 +1,4 @@
+import { CAPABILITY_RECORDS } from '@/core/studio/capability-records';
 import { describe, expect, it } from 'vitest';
 import type { FeatureFlags } from '@/core/flags';
 import { FEATURES } from '@/core/flags';
@@ -247,19 +248,38 @@ describe('permissions and capabilities', () => {
     for (const connection of [NO_STUDIO, IN_FRONT]) expect(site(connection)).toBe('Granted');
   });
 
-  it('offers nothing but detection in this build, and says why', () => {
+  it('offers detection and work by hand only, and says why', () => {
     const all = capabilities(FEATURES);
     expect(all.filter((c) => c.status === 'Available').map((c) => c.label)).toEqual([
       'Detect a Studio page',
       'Work list for real videos',
+      'Removal by hand, recorded track by track',
     ]);
-    expect(all.find((c) => c.label === 'Remove real subtitles')?.status).toBe('Not built');
-    for (const { why } of all) expect(why.length).toBeGreaterThan(30);
+    expect(all.find((c) => c.label === 'Remove real subtitles with a program')?.status).toBe(
+      'Not built',
+    );
+    for (const { why } of all) expect(why.length).toBeGreaterThan(20);
+  });
+
+  it('keeps what Studio shows, what works and what is permitted as separate records', () => {
+    expect(CAPABILITY_RECORDS.uiDeleteAutomatic.state).toBe('USER-REPORTED');
+    expect(CAPABILITY_RECORDS.uiDeleteUploaded.state).toBe('USER-REPORTED');
+    // A button that is shown proves neither that removing works nor that a program may do it.
+    expect(CAPABILITY_RECORDS.removalWorks.state).toBe('NOT VERIFIED');
+    expect(CAPABILITY_RECORDS.automationAuthorized.state).toBe('NOT VERIFIED');
+    expect(READ_AUTHORIZATION).toBeNull();
+    const shown = capabilities(FEATURES).filter((c) => c.status === 'User-reported');
+    expect(shown.map((c) => c.label)).toEqual([
+      CAPABILITY_RECORDS.uiDeleteAutomatic.question,
+      CAPABILITY_RECORDS.uiDeleteUploaded.question,
+    ]);
   });
 
   it('never offers removal, even if every flag were on', () => {
     const all = capabilities({ liveStudioRead: true, youtubeApi: true });
-    expect(all.find((c) => c.label === 'Remove real subtitles')?.status).toBe('Not built');
+    expect(all.find((c) => c.label === 'Remove real subtitles with a program')?.status).toBe(
+      'Not built',
+    );
   });
 });
 

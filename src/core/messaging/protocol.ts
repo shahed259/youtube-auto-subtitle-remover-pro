@@ -7,15 +7,27 @@ import { LIVE_VIDEO_ID } from '@/core/domain/ids';
 import { BasisSchema } from '@/core/evidence/observation';
 import { StudioConnectionSchema } from '@/core/studio/connection';
 import {
+  BackupSchema,
   FindingSchema,
   LanguageCodeSchema,
   MAX_LANGUAGES,
+  MAX_TRACKS,
   MAX_WORK_ITEMS,
+  TrackKindSchema,
   WorkItemSchema,
 } from '@/core/worklist/models';
+import { ScopeSchema, SessionFilterSchema, SessionSchema } from '@/core/worklist/session';
 
 const jobId = z.uuid();
 const videoId = z.string().regex(LIVE_VIDEO_ID);
+const sessionId = z.uuid();
+const n = z.int().min(1).max(MAX_TRACKS);
+/** What the person checked after reloading the page. */
+const seen = {
+  absent: z.boolean(),
+  othersUnchanged: z.boolean(),
+  videoUnchanged: z.boolean(),
+};
 
 /** Commands the side panel may send to the service worker. There is no removal command. */
 export const CommandSchema = z.discriminatedUnion('type', [
@@ -74,12 +86,54 @@ export const CommandSchema = z.discriminatedUnion('type', [
     finding: FindingSchema,
     basis: BasisSchema,
     languages: z.array(LanguageCodeSchema).max(MAX_LANGUAGES),
+    tracks: z
+      .array(
+        z.strictObject({
+          n,
+          language: LanguageCodeSchema,
+          kind: TrackKindSchema,
+          label: z.string().max(60),
+          backup: BackupSchema.nullable(),
+        }),
+      )
+      .max(MAX_TRACKS),
   }),
   z.strictObject({ type: z.literal('worklist.undo'), videoId }),
   z.strictObject({ type: z.literal('worklist.remove'), videoId }),
   z.strictObject({ type: z.literal('worklist.clear') }),
   /** Remembers which page of a video the user works on, from the page in front. */
   z.strictObject({ type: z.literal('worklist.useOpenPage') }),
+  /** Ties the list to the channel whose Studio page is in front. A hint, never proof. */
+  z.strictObject({ type: z.literal('worklist.bindChannel') }),
+  z.strictObject({ type: z.literal('worklist.setBackup'), videoId, n, backup: BackupSchema }),
+  /**
+   * Approves a scope for removing tracks by hand in Studio. The extension removes nothing: it records
+   * what the person did and checked. The scope is recomputed and must match what was shown.
+   */
+  z.strictObject({
+    type: z.literal('worklist.startSession'),
+    kind: z.enum(['pilot', 'batch']),
+    filter: SessionFilterSchema,
+    expected: ScopeSchema,
+  }),
+  z.strictObject({ type: z.literal('worklist.pauseSession'), sessionId }),
+  z.strictObject({ type: z.literal('worklist.resumeSession'), sessionId }),
+  z.strictObject({ type: z.literal('worklist.cancelSession'), sessionId }),
+  z.strictObject({
+    type: z.literal('worklist.recordRemoval'),
+    sessionId,
+    videoId,
+    n,
+    outcome: z.enum(['removed', 'not-removed', 'uncertain']),
+    ...seen,
+  }),
+  z.strictObject({ type: z.literal('worklist.resolve'), videoId, n, ...seen }),
+  z.strictObject({
+    type: z.literal('worklist.recheck'),
+    videoId,
+    n,
+    result: z.enum(['still-absent', 'reappeared']),
+  }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 export type CommandType = Command['type'];
@@ -142,6 +196,15 @@ export const ResultSchemas = {
   'worklist.remove': CountSchema,
   'worklist.clear': CountSchema,
   'worklist.useOpenPage': SettingsSchema,
+  'worklist.bindChannel': SettingsSchema,
+  'worklist.setBackup': CountSchema,
+  'worklist.startSession': SessionSchema,
+  'worklist.pauseSession': SessionSchema,
+  'worklist.resumeSession': SessionSchema,
+  'worklist.cancelSession': SessionSchema,
+  'worklist.recordRemoval': SessionSchema,
+  'worklist.resolve': CountSchema,
+  'worklist.recheck': CountSchema,
 } as const satisfies Record<CommandType, z.ZodType>;
 export type CommandResult<T extends CommandType> = z.infer<(typeof ResultSchemas)[T]>;
 

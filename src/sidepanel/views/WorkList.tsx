@@ -6,17 +6,22 @@ import {
   countStates,
   HAS_SUBTITLES,
   LanguageCodeSchema,
+  MAX_TRACKS,
   MAX_WORK_ITEMS,
   nextToCheck,
+  trackOpen,
   WorkReviewSchema,
   workStateOf,
+  type Backup,
   type Finding,
+  type TrackKind,
   type WorkItem,
   type WorkState,
 } from '@/core/worklist/models';
 import { inspectTable, MAX_LIST_BYTES, parseTable, videosInColumn } from '@/core/worklist/parse';
 import { workPilot } from '@/core/worklist/pilot';
-import { backupOf, MAX_BACKUP_BYTES, readBackup, workCsv } from '@/core/worklist/report';
+import { backupOf, MAX_BACKUP_BYTES, readBackup, tracksCsv, workCsv } from '@/core/worklist/report';
+import { openTargets, pilotPassed, type Session } from '@/core/worklist/session';
 import {
   Choice,
   Exact,
@@ -26,16 +31,19 @@ import {
   Row,
   Tick,
 } from '@/sidepanel/components/diagnostics/evidence-ui';
-import { Badge, Button, Card, type Tone } from '@/sidepanel/components/ui';
+import { Badge, Button, Card } from '@/sidepanel/components/ui';
 import { reads } from '@/sidepanel/data';
 import { saveFile } from '@/sidepanel/download';
 import { formatCount, plural } from '@/sidepanel/format';
 import { useAppStore } from '@/sidepanel/store/app-store';
+import { BACKUP, KIND, STATE, trackName } from './worklist/labels';
+import { Approval, BatchPlanner, ChannelCard, SessionCard } from './worklist/Sessions';
+import { RemoveTrack, TrackRecord } from './worklist/TrackActions';
 
 const FINDING: Record<Finding, string> = {
   'automatic-only': 'Automatic only',
-  'manual-only': 'Uploaded only',
-  both: 'Both automatic and uploaded',
+  'manual-only': 'Uploaded or created only',
+  both: 'Both kinds',
   none: 'No subtitles',
   processing: 'Still processing',
   unclear: 'I cannot tell',
@@ -47,23 +55,23 @@ const BASIS: Record<Basis, string> = {
   told: 'Someone in charge told me',
   'studio-wording': 'Only because Studio says so',
 };
-const STATE: Record<WorkState, { label: string; tone: Tone }> = {
-  'to-check': { label: 'To check', tone: 'neutral' },
-  'has-subtitles': { label: 'Has subtitles', tone: 'violet' },
-  'no-subtitles': { label: 'No subtitles', tone: 'ok' },
-  unclear: { label: 'Unclear', tone: 'warn' },
-};
 
 export function WorkList() {
   const items = useLiveQuery(() => reads.worklist.list());
+  const sessions = useLiveQuery(() => reads.worklist.sessions());
   const setView = useAppStore((s) => s.setView);
   const [chosen, setChosen] = useState<string | null>(null);
   const openId = useAppStore((s) => s.connection?.address?.videoId ?? null);
+  // The last video that was open stays shown, so going to a channel page to approve loses nothing.
+  const [lastOpen, setLastOpen] = useState<string | null>(null);
+  if (openId !== null && openId !== lastOpen) setLastOpen(openId);
 
-  if (!items) return <p className="p-3.5 text-ink-mute">Loading…</p>;
+  if (!items || !sessions) return <p className="p-3.5 text-ink-mute">Loading…</p>;
   const find = (id: string | null) => items.find((item) => item.videoId === id);
+  const session = sessions.find((s) => s.state === 'active' || s.state === 'paused') ?? null;
+  const passed = pilotPassed(sessions, items);
   // What the user picked, or else the video they have open, or else the next one.
-  const current = find(chosen) ?? find(openId) ?? nextToCheck(items, null);
+  const current = find(chosen) ?? find(openId) ?? find(lastOpen) ?? nextToCheck(items, null);
 
   return (
     <div className="flex flex-col gap-3 p-3.5">
@@ -71,11 +79,14 @@ export function WorkList() {
         <Button onClick={() => setView('overview')}>Back to overview</Button>
         <h2 className="mt-2 text-base font-semibold">Work list</h2>
         <p className="mt-1 text-ink-mute">
-          You open each video and note which subtitles it has, of any kind. The page is not read and
-          nothing is removed.
+          For removing every subtitle track by hand. You open each video and remove tracks in Studio
+          yourself; the extension keeps your place and records what you checked. It reads only the
+          tab’s address and removes nothing.
         </p>
       </div>
       {items.length > 0 && <Progress items={items} />}
+      <ChannelCard hasOpenSession={session !== null} />
+      {session && <SessionCard session={session} items={items} onShow={setChosen} />}
       {current && (
         <CurrentVideo
           key={`${current.videoId} ${current.review?.checkedAt ?? ''}`}
@@ -83,11 +94,15 @@ export function WorkList() {
           position={items.indexOf(current) + 1}
           total={items.length}
           openId={openId}
+          session={session}
+          pilotPassed={passed}
+          items={items}
           onDone={() => setChosen(nextToCheck(items, current.videoId)?.videoId ?? null)}
           onShowOpen={openId !== current.videoId && find(openId) ? () => setChosen(openId) : null}
           onSkip={() => setChosen(nextToCheck(items, current.videoId)?.videoId ?? null)}
         />
       )}
+      {!session && passed && <BatchPlanner items={items} />}
       {openId !== null && !find(openId) && <AddOpenVideo />}
       <AddVideos items={items} />
       {items.length > 0 && (
@@ -124,11 +139,22 @@ function Progress({ items }: { items: readonly WorkItem[] }) {
   );
 }
 
+interface Draft {
+  language: string;
+  kind: TrackKind;
+  label: string;
+  backup: Backup | null;
+}
+const NEW_TRACK: Draft = { language: '', kind: 'unknown', label: '', backup: null };
+
 function CurrentVideo({
   item,
   position,
   total,
   openId,
+  session,
+  pilotPassed: passed,
+  items,
   onDone,
   onShowOpen,
   onSkip,
@@ -137,6 +163,9 @@ function CurrentVideo({
   position: number;
   total: number;
   openId: string | null;
+  session: Session | null;
+  pilotPassed: boolean;
+  items: readonly WorkItem[];
   onDone: () => void;
   onShowOpen: (() => void) | null;
   onSkip: () => void;
@@ -146,30 +175,65 @@ function CurrentVideo({
   const section = useAppStore((s) => s.status?.settings.videoSection ?? null);
   const [finding, setFinding] = useState<Finding | null>(item.review?.finding ?? null);
   const [basis, setBasis] = useState<Basis>(item.review?.basis ?? 'not-sure');
-  const [languages, setLanguages] = useState(item.review?.languages.join(' ') ?? '');
+  const [drafts, setDrafts] = useState<readonly Draft[]>(
+    item.review?.tracks?.map(({ language, kind, label, backup }) => ({
+      language,
+      kind,
+      label,
+      backup,
+    })) ??
+      item.review?.languages.map((language) => ({ ...NEW_TRACK, language })) ??
+      [],
+  );
+  const [pilotTrack, setPilotTrack] = useState<number | null>(null);
 
   const { videoId } = item;
   const isOpen = openId === videoId;
+  const tracks = item.review?.tracks ?? [];
+  const recorded = tracks.some((t) => t.removal !== null || t.recheck !== null);
   const hasSubtitles = finding !== null && HAS_SUBTITLES.includes(finding);
-  const codes = hasSubtitles ? languages.split(/[\s,]+/).filter((code) => code !== '') : [];
-  const badCodes = codes.some((code) => !LanguageCodeSchema.safeParse(code).success);
-  const fits =
-    finding !== null &&
-    WorkReviewSchema.safeParse({
-      finding,
-      basis,
-      languages: codes,
-      checkedAt: '2026-01-01T00:00:00.000Z',
-    }).success;
+  const shaped = (hasSubtitles ? drafts : []).map((d, i) => ({
+    n: i + 1,
+    language: d.language.trim(),
+    kind: d.kind,
+    label: d.label.trim(),
+    backup: d.backup,
+  }));
+  const badCodes = shaped.some((t) => !LanguageCodeSchema.safeParse(t.language).success);
+  const check =
+    finding === null
+      ? null
+      : WorkReviewSchema.safeParse({
+          finding,
+          basis,
+          languages: shaped.map((t) => t.language),
+          checkedAt: '2026-01-01T00:00:00.000Z',
+          tracks: shaped.map((t) => ({ ...t, removal: null, recheck: null })),
+        });
+  const needsTracks = hasSubtitles && shaped.length === 0;
+  const fits = check?.success === true && !needsTracks && !badCodes;
+  const sessionTargets = session
+    ? openTargets(session, items).filter((t) => t.videoId === videoId)
+    : [];
+  const pilotOptions = tracks.filter(trackOpen);
 
   const save = async () => {
     if (!finding) return;
     const saved = await run(
-      { type: 'worklist.review', videoId, finding, basis, languages: codes },
+      {
+        type: 'worklist.review',
+        videoId,
+        finding,
+        basis,
+        languages: shaped.map((t) => t.language),
+        tracks: shaped,
+      },
       'Noted. Nothing on YouTube changed.',
     );
     if (saved) onDone();
   };
+  const edit = (index: number, change: Partial<Draft>) =>
+    setDrafts(drafts.map((d, i) => (i === index ? { ...d, ...change } : d)));
 
   return (
     <Card
@@ -214,67 +278,172 @@ function CurrentVideo({
               ? 'Open this video in Studio, in the tab in front, to note what you see.'
               : 'Another video is open in Studio, so nothing can be noted here.'}
         </p>
-        <fieldset disabled={!isOpen} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
-          <legend className="mb-1 font-medium">What do you see?</legend>
-          {(Object.keys(FINDING) as Finding[]).map((option) => (
-            <label key={option} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="finding"
-                className="size-4 accent-violet-500"
-                checked={finding === option}
-                onChange={() => setFinding(option)}
-              />
-              {FINDING[option]}
-            </label>
-          ))}
-          <Choice
-            label="Kind known how? (for reports)"
-            value={basis}
-            options={BASIS}
-            onChange={setBasis}
-          />
-          {hasSubtitles && (
-            <Row label="Languages of all tracks (en en bn)">
-              <input
-                value={languages}
-                onChange={(event) => setLanguages(event.target.value)}
-                className={`${FIELD} w-24`}
-              />
-            </Row>
-          )}
-          {badCodes && <p className="text-warn">Use language codes, for example en or bn.</p>}
-          {finding !== null && !fits && !badCodes && (
-            <p className="text-warn">How you know does not fit what you found.</p>
-          )}
-          <Button
-            tone="primary"
-            className="self-start"
-            disabled={!fits || pending !== null}
-            onClick={() => void save()}
-          >
-            Save and next
-          </Button>
-        </fieldset>
-        {item.review ? (
-          <Button
-            className="self-start"
-            disabled={pending !== null}
-            onClick={() => void run({ type: 'worklist.undo', videoId }, 'Note taken back.')}
-          >
-            Take this note back
-          </Button>
+
+        {session?.state === 'active' &&
+          sessionTargets.map(({ n }) => {
+            const track = tracks.find((t) => t.n === n);
+            return (
+              track && (
+                <RemoveTrack
+                  key={n}
+                  sessionId={session.sessionId}
+                  videoId={videoId}
+                  track={track}
+                  isOpen={isOpen}
+                />
+              )
+            );
+          })}
+
+        {recorded ? (
+          <ul aria-label="Tracks of this video" className="flex flex-col gap-1.5">
+            {tracks.map((track) => (
+              <TrackRecord key={track.n} videoId={videoId} track={track} isOpen={isOpen} />
+            ))}
+          </ul>
         ) : (
-          <Button
-            className="self-start"
-            disabled={pending !== null}
-            onClick={() =>
-              void run({ type: 'worklist.remove', videoId }, 'Taken off the list. Not on YouTube.')
-            }
-          >
-            Take off the list
-          </Button>
+          <fieldset disabled={!isOpen} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
+            <legend className="mb-1 font-medium">What do you see?</legend>
+            {(Object.keys(FINDING) as Finding[]).map((option) => (
+              <label key={option} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="finding"
+                  className="size-4 accent-violet-500"
+                  checked={finding === option}
+                  onChange={() => setFinding(option)}
+                />
+                {FINDING[option]}
+              </label>
+            ))}
+            <Choice
+              label="Kind known how? (for reports)"
+              value={basis}
+              options={BASIS}
+              onChange={setBasis}
+            />
+            {hasSubtitles &&
+              drafts.map((draft, index) => (
+                <fieldset
+                  key={index}
+                  className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-navy-800 p-2.5"
+                >
+                  <legend className="sr-only">Track {index + 1}</legend>
+                  <p className="font-medium">Track {index + 1}</p>
+                  <Row label="Language code">
+                    <input
+                      value={draft.language}
+                      onChange={(event) => edit(index, { language: event.target.value })}
+                      className={`${FIELD} w-24`}
+                    />
+                  </Row>
+                  <Choice
+                    label="Kind"
+                    value={draft.kind}
+                    options={KIND}
+                    onChange={(kind) => edit(index, { kind })}
+                  />
+                  <label>
+                    Name as Studio shows it, if two look alike
+                    <input
+                      value={draft.label}
+                      maxLength={60}
+                      autoComplete="off"
+                      onChange={(event) => edit(index, { label: event.target.value })}
+                      className={`${FIELD} mt-1 w-full`}
+                    />
+                  </label>
+                  <Choice
+                    label="Backup"
+                    value={draft.backup ?? 'unset'}
+                    options={BACKUP}
+                    onChange={(value) => edit(index, { backup: value === 'unset' ? null : value })}
+                  />
+                  <Button
+                    className="self-start"
+                    aria-label={`Remove track ${index + 1} from the note`}
+                    onClick={() => setDrafts(drafts.filter((_, i) => i !== index))}
+                  >
+                    Take out of the note
+                  </Button>
+                </fieldset>
+              ))}
+            {hasSubtitles && drafts.length < MAX_TRACKS && (
+              <Button className="self-start" onClick={() => setDrafts([...drafts, NEW_TRACK])}>
+                Add a track
+              </Button>
+            )}
+            {needsTracks && <p className="text-warn">List every track the video has.</p>}
+            {badCodes && <p className="text-warn">Use language codes, for example en or bn.</p>}
+            {check && !check.success && !badCodes && (
+              <p className="text-warn">
+                {check.error.issues[0]?.message ?? 'Something does not fit.'}
+              </p>
+            )}
+            <Button
+              tone="primary"
+              className="self-start"
+              disabled={!fits || pending !== null}
+              onClick={() => void save()}
+            >
+              Save and next
+            </Button>
+          </fieldset>
         )}
+
+        {!session && !passed && pilotOptions.length > 0 && (
+          <section aria-label="Pilot" className="flex flex-col gap-2">
+            <p className="font-medium">Pilot: remove one track of this video by hand, once</p>
+            <p className="text-ink-mute">
+              Larger sessions open only after one track was removed and checked this way.
+            </p>
+            {pilotOptions.map((track) => (
+              <Tick
+                key={track.n}
+                checked={pilotTrack === track.n}
+                onChange={(on) => setPilotTrack(on ? track.n : null)}
+              >
+                {trackName(track)}
+              </Tick>
+            ))}
+            {pilotTrack !== null && (
+              <Approval
+                kind="pilot"
+                items={items}
+                filter={{
+                  languages: null,
+                  kinds: null,
+                  backedUpOnly: false,
+                  only: [{ videoId, n: pilotTrack }],
+                }}
+              />
+            )}
+          </section>
+        )}
+
+        {!recorded &&
+          (item.review ? (
+            <Button
+              className="self-start"
+              disabled={pending !== null}
+              onClick={() => void run({ type: 'worklist.undo', videoId }, 'Note taken back.')}
+            >
+              Take this note back
+            </Button>
+          ) : (
+            <Button
+              className="self-start"
+              disabled={pending !== null}
+              onClick={() =>
+                void run(
+                  { type: 'worklist.remove', videoId },
+                  'Taken off the list. Not on YouTube.',
+                )
+              }
+            >
+              Take off the list
+            </Button>
+          ))}
       </div>
     </Card>
   );
@@ -528,7 +697,7 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
   const run = useAppStore((s) => s.run);
   const notify = useAppStore((s) => s.notify);
   const pending = useAppStore((s) => s.pending);
-  const [step, setStep] = useState<'backup' | 'csv' | 'pilot' | 'clear' | null>(null);
+  const [step, setStep] = useState<'backup' | 'csv' | 'tracks' | 'pilot' | 'clear' | null>(null);
 
   const pilot = useMemo(
     () =>
@@ -543,11 +712,12 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
     [items],
   );
 
-  const save = (kind: 'backup' | 'csv') => {
+  const save = (kind: 'backup' | 'csv' | 'tracks') => {
     const now = new Date().toISOString();
     const name = `work-list_${now.slice(0, 10)}`;
     if (kind === 'backup') saveFile(`${name}_backup.json`, backupOf(items, now), 'json');
-    else saveFile(`${name}.csv`, workCsv(items), 'csv');
+    else if (kind === 'csv') saveFile(`${name}.csv`, workCsv(items), 'csv');
+    else saveFile(`${name}_tracks.csv`, tracksCsv(items), 'csv');
     setStep(null);
     notify({ tone: 'ok', text: 'Saved on this computer.' });
   };
@@ -561,12 +731,13 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setStep('backup')}>Save backup</Button>
           <Button onClick={() => setStep('csv')}>Save as CSV</Button>
+          <Button onClick={() => setStep('tracks')}>Save tracks as CSV</Button>
           <Button onClick={() => setStep('pilot')}>Save numbers only</Button>
           <Button tone="danger" onClick={() => setStep('clear')}>
             Empty the list
           </Button>
         </div>
-        {(step === 'backup' || step === 'csv') && (
+        {(step === 'backup' || step === 'csv' || step === 'tracks') && (
           <Review
             key={step}
             title={step === 'backup' ? 'Save a backup' : 'Save as CSV'}

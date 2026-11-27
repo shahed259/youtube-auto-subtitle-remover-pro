@@ -196,10 +196,40 @@ What this means:
 - **Before removing uploaded tracks:** they are someone's work and cannot be restored from Studio as far as Help
   says. Keep your own copies of the subtitle files you have. Whether Studio offers a download is not stated.
 
+## Policy review and capability records, 27 November 2026
+
+| Question                                   | State         | Finding                                         |
+| ------------------------------------------ | ------------- | ----------------------------------------------- |
+| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
+| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+
+Read again today:
+
+| Page                                                                         | What it says                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Terms of Service](https://www.youtube.com/t/terms) (effective 5 Jan 2022)   | No access "using any automated means (such as robots, botnets or scrapers)" except search engines or "with YouTube's prior written permission" |
+| [Edit or remove captions](https://support.google.com/youtube/answer/2734705) | Subtitles, then "select Options and then Delete", then "Click Delete captions". Also: "Click Options and select Download subtitles"            |
+| Same page                                                                    | Undoing a deletion: not stated                                                                                                                 |
+| [Channel permissions](https://support.google.com/youtube/answer/9481328)     | Subtitle Editor: "Can add, edit, publish and delete subtitles". Editor: "Can edit everything". Nothing on tools or automation                  |
+| [Automatic captions](https://support.google.com/youtube/answer/6373554)      | Whether automatic captions return after deletion: not stated                                                                                   |
+
+What follows:
+
+- **By hand:** the user reports that Studio shows Delete enabled to their role for both kinds. Using a control the
+  interface offers, one action at a time, is ordinary use. Whether it works and stays done is what the pilot shows.
+- **By a program:** still needs YouTube's prior written permission. A button being enabled is not that permission,
+  so the extension does not click, type or delete anything in Studio, and the "Remove real subtitles with a program"
+  capability stays not built.
+- **Backup:** Help documents "Download subtitles" in the Options menu. Before removing an uploaded track, download it.
+- **Coming back:** not documented either way. A later look is part of every removal.
+
 ## Route
 
 1. **Work list (built).** The user's own list; they open each page; the extension keeps their place, checks that
    the right video is open, and records what they saw.
 2. **Evidence (Stage 2).** What the subtitle menu offers an Editor (B9), and how tracks are listed per video.
 3. **Written permission (B2).** Only with it: a reader behind `liveStudioRead`, then anything unattended.
-4. **Removal by a person, with tracking.** Only after B9 and explicit approval. Not built.
+4. **Removal by a person, with tracking (built in 0.10.0).** Pilot first, then batches the user approves. The
+   person removes each track in Studio; the extension records their checks.

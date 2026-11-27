@@ -11,6 +11,57 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Supervised removal by hand, version 0.10.0
+
+27 November 2026. **User-reported:** Studio shows Delete enabled to Editor / Editor (Limited) for automatic and
+uploaded tracks. Recorded as three separate states:
+
+| Question                                   | State         | Finding                                         |
+| ------------------------------------------ | ------------- | ----------------------------------------------- |
+| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
+| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+
+Built, all of it recording what the person does; the extension removes nothing:
+
+- Track inventory per video: language, kind, name, backup. Every kind is in scope.
+- Channel tie, from a channel page in front. Another channel's page pauses the session.
+- Pilot of one track; batches only after it passed. Scope with exact counts by kind and backup, a dry-run CSV,
+  two statements and the count typed back. Consent resets when the scope changes or a start is refused.
+- Per track: the documented Studio steps, then three checks after F5. Removed, not removed, or not sure. Not sure is
+  settled only by looking again. Later looks: still gone, or came back (open again).
+- Pause, resume, cancel, emergency stop (pauses the session), one open session, each track once per session.
+- Work list states: to check, pending, removed (checked by you), failed, needs a look, no subtitles. Search by
+  state, per-track CSV, backup and restore.
+- Policies read again today ([FEASIBILITY.md](FEASIBILITY.md)). Help documents "Download subtitles" for backup.
+- Unchanged: no program removal, permissions, page script, flags, the demo simulation and its safety checks.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium (demo data and stand-in pages only):
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 711 passed, 0 failed, 33 files
+- Browser tests: 58 passed, 0 failed, including a full pilot and batch with every check, pause, another channel,
+  the emergency stop, "not sure" settled by looking again, and a track that came back
+- Large-channel tests: 3 passed, 0 failed. Simulated removal of every track of 2,500 videos: 206 s (limit 500 s)
+- Security audit and production build: pass, 10 files, identical to the tested build. `npm audit`: 0 vulnerabilities
+- Fault injection in a copy: 17 session rules broken one at a time. 14 were caught at once; for the other three
+  (scope membership, and the stop check on starting and on resuming) tests were added, and now catch them
+- Found while testing and fixed: going to a channel page to approve made the panel lose the video; and consent stayed
+  ticked after a refused start. Both changed in the panel, not in any check
+- No real Studio page was opened by any test. Nothing removes a track: the person does, in Studio
+
+## Real Studio findings, 27 November 2026 (user-reported)
+
+| Check                                | Result     |
+| ------------------------------------ | ---------- |
+| Delete offered on an automatic track | NOT TESTED |
+| Delete offered on an uploaded track  | NOT TESTED |
+| 0.9.0 simulation on demo data        | NOT TESTED |
+
+Nothing changes: B9 stays open, and no removal capability is claimed for Editor or Editor (Limited). Real deletion stays
+disabled. Next: the looking-only test in [STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md). No code changed.
+
 ## All caption tracks, version 0.9.0
 
 26 November 2026. **Requirement changed by the user: remove all caption tracks**, automatic, uploaded and created,

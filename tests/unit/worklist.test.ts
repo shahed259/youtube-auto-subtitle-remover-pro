@@ -126,14 +126,14 @@ describe('reading a list', () => {
 });
 
 describe('what a person saw', () => {
-  it('says whether a video has subtitles, whatever their kind and however it is known', () => {
+  it('says whether a video has subtitles to remove, whatever their kind and however it is known', () => {
     const expected = {
-      'automatic-only': 'has-subtitles',
-      'manual-only': 'has-subtitles',
-      both: 'has-subtitles',
+      'automatic-only': 'pending',
+      'manual-only': 'pending',
+      both: 'pending',
       none: 'no-subtitles',
-      processing: 'unclear',
-      unclear: 'unclear',
+      processing: 'review',
+      unclear: 'review',
     } as const;
     for (const finding of FindingSchema.options) {
       for (const basis of BasisSchema.options) {
@@ -179,7 +179,7 @@ describe('what a person saw', () => {
     expect(nextToCheck(items, id(4))?.videoId).toBe(id(1));
     expect(nextToCheck([item(1)], id(1))).toBeNull();
     expect(nextToCheck([], null)).toBeNull();
-    expect(countStates(items)).toMatchObject({ 'to-check': 3, 'has-subtitles': 1 });
+    expect(countStates(items)).toMatchObject({ 'to-check': 3, pending: 1 });
   });
 });
 
@@ -237,11 +237,14 @@ describe('the stored list', () => {
     }
   });
 
-  it('says on every exported row that nothing is confirmed', () => {
+  it('exports one row per video, counting what a person removed and checked', () => {
     const csv = workCsv([item(1, review()), item(2)]);
-    const rows = csv.trim().split('\r\n').slice(1);
-    expect(rows).toHaveLength(2);
-    for (const row of rows) expect(row).toMatch(/,UNKNOWN,false$/);
+    const rows = csv.trim().split('\r\n');
+    expect(rows[0]).toContain('removed_and_checked');
+    expect(rows.slice(1)).toEqual([
+      `${id(1)},pending,automatic-only,,0,0,0,0,${AT}`,
+      `${id(2)},to-check,,,0,0,0,0,`,
+    ]);
   });
 
   it('survives erasing demo data, and is part of the check', async () => {
@@ -288,7 +291,7 @@ describe('pilot numbers', () => {
       listed: 3,
       noted: 2,
       minutes: 12.5,
-      states: { 'has-subtitles': 1, unclear: 1, 'to-check': 1 },
+      states: { pending: 1, review: 1, 'to-check': 1 },
       findings: { 'automatic-only': 1, unclear: 1, none: 0 },
       classifiedAs: 'UNKNOWN',
     });
@@ -315,6 +318,7 @@ describe('work list commands', () => {
     finding: 'automatic-only',
     basis: 'never-uploaded',
     languages: ['en'],
+    tracks: [],
   });
 
   it('take a note only about the video that is open in front', async () => {

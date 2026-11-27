@@ -15,7 +15,7 @@ Stop, close Studio and report what happened if:
 - Studio shows a warning, CAPTCHA, sign-in prompt or access error you did not expect
 - a sanitized file contains anything private
 
-Never click Delete, Publish, Unpublish, Save or Edit in Studio. Never copy cookies, codes, passwords or
+Never click Publish, Unpublish, Save or Edit in Studio. Click Delete only on the one track you approved in a pilot or session, on that track's own row. Never copy cookies, codes, passwords or
 anything from developer tools.
 
 ## Stage 0: Before starting (no software)
@@ -186,6 +186,89 @@ Saving a page with `Ctrl+S` puts a complete, signed-in page on the computer, inc
 signed in. The user's rule of 25 November 2026 is never to export complete authenticated HTML, so the first
 example does not use it. The sanitizer still exists, folded away under **Page structure (on hold)**. Using it
 needs the user's decision after Stage 2.
+
+## Delete is offered to your role (B9)
+
+User-reported on 27 November 2026, from the user's own Editor / Editor (Limited) account:
+
+| Question                                   | State         | Finding                                         |
+| ------------------------------------------ | ------------- | ----------------------------------------------- |
+| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
+| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
+| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+
+## The first supervised removal: one track (0.10.0)
+
+You remove one track in Studio yourself. The extension records what you checked. It removes nothing, clicks
+nothing and reads only the tab's address. Stop at any step if something looks different from what is described.
+
+**Choose**
+
+- A **public** video you know well, with at least two tracks if possible, so you can see that the others stay.
+- One **automatic** track is the safest first choice: nobody's work is lost. Choose an uploaded track only after
+  downloading it.
+- Not a video whose subtitles you or others depend on today.
+
+**1. Prepare** (nothing changes on YouTube)
+
+1. `chrome://extensions`: reload, check **0.10.0**. F5 in Studio.
+2. **Overview → Open work list**. Add the video if it is not listed.
+3. Open its Subtitles page in Studio. **Use the page in front** if there is no link yet.
+4. Choose what you see, then **Add a track** for **every** track: language code, kind, and the name Studio shows if
+   two look alike. **Save and next.**
+5. Write down every track row yourself, on paper: language and the words beside it.
+
+**2. Back up** (still nothing changes)
+
+6. For an uploaded track: Studio, Options on its row, **Download subtitles** (as Help describes). Keep the file
+   in a folder that is not synced and not in this project. In the work list set **Backup** to "Downloaded from
+   Studio". For an automatic track, choose "Not needed" or "No copy".
+
+**3. Approve** (still nothing changes)
+
+7. Open any page of your channel in Studio (Dashboard, for example). **Tie the list to the channel in front.**
+8. Go back to the video in the work list. Under **Pilot**, tick the one track.
+9. Read **What it means**. Tick both statements. Type **1**. **Approve the pilot.**
+
+**4. Remove** (the only step that changes YouTube, and you do it)
+
+10. Open the video's Subtitles page. The panel must say "This video is open in Studio."
+11. In Studio, on **that track's row only**, Subtitles column: **Options → Delete → Delete captions**.
+12. Press **F5**. Compare with your notes from step 5.
+13. In the panel, tick only what is true: the track is gone; every other track is as before; title, thumbnail and
+    visibility look as before. **Removed and checked**, or **Not removed**, or **Not sure**.
+
+**5. Later**
+
+14. After at least a day, open the video again: **Still gone** or **It came back**. Do this again after a week.
+15. **Save tracks as CSV** and **Save backup**.
+
+**Report**
+
+```
+Supervised pilot, one track
+Version and build:
+My role:
+Kind of track: automatic / uploaded        Backup: downloaded / not needed / none
+Delete steps matched Help: yes / no        Confirmation dialog appeared: yes / no
+After F5: track gone / still there         Other tracks unchanged: yes / no
+Title, thumbnail, visibility unchanged: yes / no
+Recorded in the panel as:
+Later look (date, result):
+Anything unexpected:
+```
+
+**What happens next**
+
+| Result                                  | Next                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Removed and checked, stays gone         | Batches open in the panel. Start small: one video with several tracks, then ten videos    |
+| Not removed, refused, or an error shown | Stop. Report the wording. Your role may not be able to remove after all                   |
+| Something else changed                  | Stop. Report it before anything else                                                      |
+| It came back later                      | Removal works but does not last for automatic tracks; plan repeated looks before going on |
+
+Even when removal by hand works, a program doing it needs YouTube's prior written permission.
 
 ## Stage 3: Full captures
 

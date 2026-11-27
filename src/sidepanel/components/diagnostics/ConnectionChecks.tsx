@@ -127,6 +127,8 @@ const FACT_TONE: Record<(Capability | ChromePermission)['status'], Tone> = {
   Blocked: 'danger',
   Off: 'neutral',
   'Not built': 'neutral',
+  'User-reported': 'info',
+  'Not verified': 'warn',
   'Not checked': 'neutral',
   'Not requested': 'neutral',
 };

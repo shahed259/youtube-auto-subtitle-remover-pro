@@ -1,9 +1,10 @@
 import type { FeatureFlags } from '@/core/flags';
+import { CAPABILITY_RECORDS } from './capability-records';
 import type { StudioConnection } from './connection';
 
 export interface Capability {
   label: string;
-  status: 'Available' | 'Off' | 'Not built';
+  status: 'Available' | 'Off' | 'Not built' | 'User-reported' | 'Not verified';
   why: string;
 }
 
@@ -35,13 +36,23 @@ export function capabilities(flags: FeatureFlags): readonly Capability[] {
       status: 'Available',
       why: 'You open each video and write down what you see. Only the address is read.',
     },
+    ...Object.values(CAPABILITY_RECORDS).map(({ question, state, finding }): Capability => ({
+      label: question,
+      status: state === 'USER-REPORTED' ? 'User-reported' : 'Not verified',
+      why: finding ?? 'Nothing recorded yet.',
+    })),
+    {
+      label: 'Removal by hand, recorded track by track',
+      status: 'Available',
+      why: 'You remove each track in Studio yourself after approving its scope; the extension records what you checked. It removes nothing.',
+    },
     {
       label: 'Go through many videos by itself',
       status: 'Not built',
       why: 'YouTube’s terms bar automated access without its written permission. The work list is the alternative.',
     },
     {
-      label: 'Remove real subtitles',
+      label: 'Remove real subtitles with a program',
       status: 'Not built',
       why: 'Needs proof that your access can do it, YouTube’s written permission for a program, and your explicit approval.',
     },

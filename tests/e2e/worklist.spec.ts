@@ -34,8 +34,23 @@ const choose = (panel: Page, text: string) =>
 const compare = (panel: Page) =>
   panel.getByRole('checkbox', { name: /I compared made-up/ }).check();
 
-async function note(panel: Page, finding: string, basis: string) {
+async function addTrack(panel: Page, n: number, language: string, kind: string) {
+  await button(panel, 'Add a track').click();
+  const row = panel.getByRole('group', { name: `Track ${n}` });
+  await row.getByLabel('Language code').fill(language);
+  await row.getByLabel('Kind').selectOption({ label: kind });
+}
+
+async function note(
+  panel: Page,
+  finding: string,
+  basis: string,
+  tracks: readonly (readonly [string, string])[] = [],
+) {
   await panel.getByRole('radio', { name: finding, exact: true }).check();
+  for (const [i, [language, kind]] of tracks.entries()) {
+    await addTrack(panel, i + 1, language, kind);
+  }
   await panel.getByLabel(/^Kind known how/).selectOption({ label: basis });
   await button(panel, 'Save and next').click();
 }
@@ -79,7 +94,8 @@ test('a list is added, worked through by hand, saved and put back', async ({ ext
     .selectOption({ label: 'I or a colleague uploaded them' });
   await expect(panel.getByText('How you know does not fit what you found.')).toBeVisible();
   await expect(button(panel, 'Save and next')).toBeDisabled();
-  await panel.getByLabel(/^Languages of all tracks/).fill('en, bn');
+  await addTrack(panel, 1, 'en', 'Automatic');
+  await addTrack(panel, 2, 'bn', 'Automatic');
   await note(panel, 'Automatic only', 'Nobody ever uploaded any');
   await expect(panel.getByText('1 of 2 videos checked')).toBeVisible();
 
@@ -91,7 +107,10 @@ test('a list is added, worked through by hand, saved and put back', async ({ ext
   await expect(panel.getByText('Video 2 of 2')).toBeVisible();
   await button(panel, 'Skip for now').click();
   await open(studio, 1);
-  await note(panel, 'Both automatic and uploaded', 'Someone in charge told me');
+  await note(panel, 'Both kinds', 'Someone in charge told me', [
+    ['en', 'Automatic'],
+    ['en', 'Uploaded or created'],
+  ]);
   await expect(panel.getByText('2 of 2 videos checked')).toBeVisible();
 
   // The page was never touched.
@@ -104,8 +123,7 @@ test('a list is added, worked through by hand, saved and put back', async ({ ext
   await panel.getByRole('checkbox', { name: /names my videos/ }).check();
   const csv = await download(panel, 'Save file');
   expect(csv.name).toMatch(/^work-list_\d{4}-\d\d-\d\d\.csv$/);
-  expect(csv.text).toContain(`${ID(2)},has-subtitles,automatic-only,never-uploaded,en bn,`);
-  expect(csv.text.match(/,UNKNOWN,false/g)).toHaveLength(2);
+  expect(csv.text).toContain(`${ID(2)},pending,automatic-only,2,0,0,0,0,`);
   await button(panel, 'Save backup').click();
   await panel.getByRole('checkbox', { name: /names my videos/ }).check();
   const backup = await download(panel, 'Save file');
@@ -143,7 +161,7 @@ test('opening a page is always one click on one link, and notes unlock nothing',
   await button(panel, 'Add 2 videos').click();
   await expect(panel.getByText('0 of 3 videos checked')).toBeVisible();
   await button(panel, 'Use the page in front').click();
-  await note(panel, 'Automatic only', 'Nobody ever uploaded any');
+  await note(panel, 'Automatic only', 'Nobody ever uploaded any', [['en', 'Automatic']]);
 
   // Saving moves the list on, and opens nothing by itself.
   await expect(panel.getByText('Video 2 of 3')).toBeVisible();
@@ -210,7 +228,7 @@ test('2,500 real videos stay quick, and the screen fits the panel', async ({ ext
   await expect(panel.getByText('Video 1 of 2,500')).toBeVisible();
   const rows = panel.getByRole('region', { name: 'Work list videos' }).getByRole('listitem');
   expect(await rows.count()).toBeLessThan(40);
-  await panel.getByLabel('Show').selectOption('has-subtitles');
+  await panel.getByLabel('Show').selectOption('pending');
   await expect(panel.getByText('0 videos', { exact: true })).toBeVisible();
   await panel.getByLabel('Show').selectOption('all');
   await panel.getByText('Add videos', { exact: true }).click();
@@ -232,5 +250,149 @@ test('2,500 real videos stay quick, and the screen fits the panel', async ({ ext
   await button(panel, 'Confirm erase').click();
   await openList(panel);
   await expect(panel.getByText('0 of 2,500 videos checked')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});
+
+const CHANNEL = `UC${'m'.repeat(22)}`;
+const OTHER = `UC${'o'.repeat(22)}`;
+const channelPage = (studio: Page, id = CHANNEL) =>
+  studio.goto(`https://studio.youtube.com/channel/${id}/made-up-section`);
+
+/** Approves the scope shown: both statements, and the number of tracks typed back. */
+async function approve(panel: Page, tracks: number, label: string) {
+  const scope = panel.getByRole('region', { name: 'Scope to approve' });
+  await expect(scope).toContainText(`${tracks} track`);
+  const start = scope.getByRole('button', { name: label });
+  await scope.getByRole('checkbox', { name: /I am allowed to remove/ }).check();
+  await scope.getByRole('checkbox', { name: /I understand the consequences/ }).check();
+  await expect(start).toBeDisabled();
+  await scope.getByLabel('Type the number of tracks to confirm').fill(String(tracks + 1));
+  await expect(start).toBeDisabled();
+  await scope.getByLabel('Type the number of tracks to confirm').fill(String(tracks));
+  await start.click();
+}
+
+async function checkAll(panel: Page, name: RegExp) {
+  const region = panel.getByRole('region', { name });
+  await expect(region).toBeVisible();
+  for (const box of await region.getByRole('checkbox').all()) await box.check();
+  return region;
+}
+
+test('a pilot, then a batch, removed by hand and recorded track by track', async ({ ext }) => {
+  // About a hundred steps, each slowed by Chrome because the panel is a tab behind Studio here.
+  test.setTimeout(SLOW * 5);
+  const { panel } = ext;
+  const studio = await standIn(ext);
+  await openList(panel);
+  await choose(panel, [ID(1), ID(2), ID(3)].join('\n'));
+  await compare(panel);
+  await button(panel, 'Add 3 videos').click();
+
+  // Note three videos: automatic, uploaded, both, and a language twice.
+  await open(studio, 1);
+  await button(panel, 'Use the page in front').click();
+  await note(panel, 'Automatic only', 'I am not sure', [['en', 'Automatic']]);
+  await open(studio, 2);
+  await note(panel, 'Uploaded or created only', 'I am not sure', [
+    ['bn', 'Uploaded or created'],
+    ['hi', 'Uploaded or created'],
+  ]);
+  await open(studio, 3);
+  await note(panel, 'Both kinds', 'I am not sure', [
+    ['en', 'Automatic'],
+    ['en', 'Uploaded or created'],
+  ]);
+  await expect(panel.getByText('3 of 3 videos checked')).toBeVisible();
+
+  // No batch before a pilot, and no session before the list is tied to a channel.
+  await expect(panel.getByText('Plan a removal session')).toHaveCount(0);
+  await open(studio, 1);
+  await panel.getByRole('checkbox', { name: /^Track 1: en, automatic/ }).check();
+  await approve(panel, 1, 'Approve the pilot');
+  await expect(panel.getByText('Tie the work list to your channel first.')).toBeVisible();
+  await channelPage(studio);
+  await button(panel, 'Tie the list to the channel in front').click();
+  await expect(panel.getByText(/The list is tied to channel UCmm/)).toBeVisible();
+  await approve(panel, 1, 'Approve the pilot');
+  await expect(panel.getByText('Pilot: one track')).toBeVisible();
+
+  // Recording needs the video in front, and every check for "removed".
+  const remove = (n: string) => panel.getByRole('region', { name: new RegExp(`^Track ${n}:`) });
+  await expect(remove('1').getByRole('button', { name: 'Removed and checked' })).toBeDisabled();
+  await open(studio, 1);
+  await expect(remove('1').getByRole('button', { name: 'Removed and checked' })).toBeDisabled();
+  await checkAll(panel, /^Track 1: en, automatic/);
+  await remove('1').getByRole('button', { name: 'Removed and checked' }).click();
+  await expect(panel.getByText('Removed and checked by you')).toBeVisible();
+
+  // The pilot passed: a batch covers every other track, of every kind.
+  await expect(panel.getByText('Plan a removal session')).toBeVisible();
+  await expect(panel.getByText(/^4 tracks in 2 videos\. Left out/)).toBeVisible();
+  await button(panel, 'Review this scope').click();
+  await expect(panel.getByRole('region', { name: 'Scope to approve' })).toContainText(
+    '1 automatic, 3 uploaded or created, 0 not sure',
+  );
+  const plan = await download(panel, 'Save this scope as CSV');
+  expect(plan.text.trim().split('\r\n')).toHaveLength(5);
+  await channelPage(studio, OTHER);
+  await approve(panel, 4, 'Approve and start');
+  await expect(panel.getByText('Open a page of the tied channel in Studio first.')).toBeVisible();
+  await channelPage(studio);
+  await approve(panel, 4, 'Approve and start');
+  await expect(panel.getByText('Removal session')).toBeVisible();
+
+  // Another channel in front pauses the session by itself, and resuming is refused there.
+  await channelPage(studio, OTHER);
+  await expect(panel.getByText('Paused: another channel is open.')).toBeVisible();
+  await expect(button(panel, 'Resume')).toBeDisabled();
+  await channelPage(studio);
+  await button(panel, 'Resume').click();
+
+  // Video 2: one removed, one not sure, then settled by looking again.
+  await open(studio, 2);
+  await checkAll(panel, /^Track 1: bn/);
+  await remove('1').getByRole('button', { name: 'Removed and checked' }).click();
+  await remove('2').getByRole('button', { name: 'Not sure' }).click();
+  await expect(panel.getByText('Not sure: look again')).toBeVisible();
+
+  // The emergency stop pauses the session and blocks recording until released and resumed.
+  await button(panel, 'Stop').click();
+  await expect(panel.getByText('Emergency stop is engaged.')).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Removal session', exact: true })).toBeVisible();
+  await expect(panel.getByText('paused', { exact: true })).toBeVisible();
+  await button(panel, 'Release').click();
+  await button(panel, 'Confirm release').click();
+  await expect(panel.getByText('paused', { exact: true })).toBeVisible();
+  await button(panel, 'Resume').click();
+
+  // Video 3: a track that came back later is open again and needs a look.
+  await open(studio, 3);
+  await checkAll(panel, /^Track 1: en, automatic/);
+  await remove('1').getByRole('button', { name: 'Removed and checked' }).click();
+  await checkAll(panel, /^Track 2: en, uploaded/);
+  await remove('2').getByRole('button', { name: 'Removed and checked' }).click();
+  await expect(panel.getByRole('heading', { name: 'Removal session', exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'It came back' }).first().click();
+  await expect(panel.getByText('Came back. Remove it again')).toBeVisible();
+
+  await open(studio, 2);
+  const uncertain = panel.getByRole('listitem').filter({ hasText: 'Not sure: look again' });
+  await expect(uncertain).toBeVisible();
+  for (const box of await uncertain.getByRole('checkbox').all()) await box.check();
+  await uncertain.getByRole('button', { name: 'Record this look' }).click();
+  await expect(panel.getByText('Not sure: look again')).toHaveCount(0);
+
+  await button(panel, 'Save tracks as CSV').click();
+  await panel.getByRole('checkbox', { name: /names my videos/ }).check();
+  const tracks = await download(panel, 'Save file');
+  const rows = tracks.text.trim().split('\r\n').slice(1);
+  expect(rows).toHaveLength(5);
+  expect(rows.filter((row) => row.includes(',removed,true,true,true,'))).toHaveLength(4);
+  expect(rows.filter((row) => row.endsWith(',person'))).toHaveLength(4);
+  // The stand-in pages were never touched.
+  expect(await studio.evaluate(() => document.documentElement.outerHTML)).toBe(
+    HTML.replace('<!doctype html>', ''),
+  );
   expect(ext.problems).toEqual([]);
 });

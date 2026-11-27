@@ -11,6 +11,7 @@ import {
   type Operation,
 } from '@/core/queue/models';
 import type { WorkItem } from '@/core/worklist/models';
+import type { Session } from '@/core/worklist/session';
 
 export type SettingsRow = Settings & { key: 'app' };
 
@@ -34,6 +35,7 @@ export class AppDatabase extends Dexie {
   operations!: Table<Operation, number>;
   simRemovals!: Table<SimRemoval, [string, string]>;
   workItems!: Table<WorkItem, string>;
+  workSessions!: Table<Session, string>;
 
   constructor(name = 'auto-subtitle-remover') {
     super(name);
@@ -106,6 +108,8 @@ export class AppDatabase extends Dexie {
 
     // Real videos a person looks at by hand. Nothing that runs jobs reads this.
     this.version(4).stores({ workItems: 'videoId, [addedAt+videoId]' });
+    // Scopes the user approved for removing tracks by hand in Studio.
+    this.version(5).stores({ workSessions: 'sessionId, state, createdAt' });
 
     // Dexie opens a newer database without complaint. Old rules must never write over newer data.
     this.on('ready', () => {

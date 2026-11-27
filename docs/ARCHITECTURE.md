@@ -99,6 +99,34 @@ user opens a page by hand or by one link -> Chrome reports its address -> note a
 - States: to check, has subtitles, no subtitles, unclear. Which kind they are is kept for reports. None permits anything.
 - Nothing that runs jobs, removes, classifies or runs in the page may import it; a test checks.
 
+## Removal by hand, with sessions (0.10.0)
+
+```
+note a video: every track (language, kind, name if needed, backup)
+  -> tie the list to a channel (its Studio page in front)
+  -> pilot: one track, scope approved (two statements, count typed back)
+  -> person removes it in Studio, presses F5, ticks: gone, others unchanged, video unchanged
+  -> recorded "removed, checked by you"; pilot passed
+  -> batch: choose kinds, languages, backed-up only -> dry run -> approve -> same per track
+  -> later look: still gone, or came back (open again)
+```
+
+| Rule                                                     | Where                                       |
+| -------------------------------------------------------- | ------------------------------------------- |
+| Every kind planned alike; uncertain and removed ones not | `planSession` in `core/worklist/session.ts` |
+| Scope recomputed and compared, digest included           | `worklist.startSession` in the router       |
+| One open session; tied channel's page in front to start  | router, `WorklistRepository.startSession`   |
+| Pilot of exactly one track before any batch              | `pilotPassed`                               |
+| Record: in scope, once, video in front, not stopped      | router, `WorklistRepository.recordRemoval`  |
+| "Removed" needs all three checks                         | `RemovalSchema`                             |
+| Uncertain settled only by looking again                  | `resolve`                                   |
+| Came back: the track is open again                       | `recheck`                                   |
+| Another channel's page in front: session paused          | `SessionCard` in the panel                  |
+| Emergency stop pauses the session; release resumes none  | `safety.engageStop`                         |
+
+The extension never acts on the page. Its whole view of Studio is the tab's address, so it cannot see whether a
+track is gone; the person's checks are the record, and they are named as such everywhere.
+
 ## Queue (Phase 4)
 
 ```

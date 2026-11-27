@@ -47,7 +47,10 @@ What to capture and how to clean it: [STUDIO_EVIDENCE.md](STUDIO_EVIDENCE.md). P
 - [ ] Decision on page structure (Stage 2b), made by the user
 - [x] Work list for real videos built (0.8.0): import, by-hand notes, backup, 10,000 videos
 - [ ] Work list used on real videos, reported by the user
-- [ ] Entries of the subtitle menu recorded (item 8, B9)
+- [x] Delete shown for automatic and uploaded tracks: USER-REPORTED, 27 November 2026
+- [x] Supervised removal by hand built (0.10.0): track inventory, pilot, sessions, checks, later looks
+- [ ] Pilot: one track removed by hand and checked, reported by the user
+- [ ] Later look at the pilot track, reported by the user
 
 Then: adapter behind `liveStudioRead`, registered only in `src/adapters/registry.ts`. Because Studio
 evidence alone currently gives `UNKNOWN`, accepting a Studio marker also needs a reviewed
@@ -100,7 +103,7 @@ Mock, done 25 November 2026:
 
 Live: nothing started.
 
-**Removal by a person, with tracking** (not built). Needs B9, the user's explicit approval, and a design that: shows
+**Removal by a person, with tracking** (built in 0.10.0, used by nobody yet). Needs B9, the user's explicit approval, and a design that: shows
 one video at a time, refuses unclear ones, asks for a fresh look first, records only what the person did,
 never calls it verified without a second look, and looks again days later (B5).
 
