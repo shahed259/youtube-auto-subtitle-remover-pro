@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { Basis } from '@/core/evidence/observation';
 import {
-  countStates,
+  dueCheckpoint,
   HAS_SUBTITLES,
+  hasRecords,
   LanguageCodeSchema,
   MAX_TRACKS,
   MAX_WORK_ITEMS,
@@ -18,9 +19,22 @@ import {
   type WorkItem,
   type WorkState,
 } from '@/core/worklist/models';
-import { inspectTable, MAX_LIST_BYTES, parseTable, videosInColumn } from '@/core/worklist/parse';
+import {
+  inspectTable,
+  MAX_LIST_BYTES,
+  MAX_REJECTS_SHOWN,
+  parseTable,
+  videosInColumn,
+} from '@/core/worklist/parse';
 import { workPilot } from '@/core/worklist/pilot';
-import { backupOf, MAX_BACKUP_BYTES, readBackup, tracksCsv, workCsv } from '@/core/worklist/report';
+import {
+  backupOf,
+  MAX_BACKUP_BYTES,
+  readBackup,
+  reportJson,
+  tracksCsv,
+  workCsv,
+} from '@/core/worklist/report';
 import { openTargets, pilotPassed, type Session } from '@/core/worklist/session';
 import {
   Choice,
@@ -36,6 +50,7 @@ import { reads } from '@/sidepanel/data';
 import { saveFile } from '@/sidepanel/download';
 import { formatCount, plural } from '@/sidepanel/format';
 import { useAppStore } from '@/sidepanel/store/app-store';
+import { Dashboard } from './worklist/Dashboard';
 import { BACKUP, KIND, STATE, trackName } from './worklist/labels';
 import { Approval, BatchPlanner, ChannelCard, SessionCard } from './worklist/Sessions';
 import { RemoveTrack, TrackRecord } from './worklist/TrackActions';
@@ -84,7 +99,7 @@ export function WorkList() {
           tab’s address and removes nothing.
         </p>
       </div>
-      {items.length > 0 && <Progress items={items} />}
+      {items.length > 0 && <Dashboard items={items} sessions={sessions} />}
       <ChannelCard hasOpenSession={session !== null} />
       {session && <SessionCard session={session} items={items} onShow={setChosen} />}
       {current && (
@@ -108,34 +123,11 @@ export function WorkList() {
       {items.length > 0 && (
         <>
           <AllVideos items={items} currentId={current?.videoId ?? null} onPick={setChosen} />
-          <KeepSafe items={items} />
+          <KeepSafe items={items} sessions={sessions} />
         </>
       )}
       <Restore />
     </div>
-  );
-}
-
-function Progress({ items }: { items: readonly WorkItem[] }) {
-  const counts = useMemo(() => countStates(items), [items]);
-  const checked = items.length - counts['to-check'];
-  return (
-    <Card title={`${formatCount(checked)} of ${plural(items.length, 'video')} checked`}>
-      <progress
-        aria-label="Videos checked"
-        value={checked}
-        max={items.length}
-        className="mb-2 h-2 w-full accent-violet-500"
-      />
-      <ul className="flex flex-col gap-1 text-xs">
-        {(Object.keys(STATE) as WorkState[]).map((state) => (
-          <li key={state} className="flex justify-between gap-2">
-            <span>{STATE[state].label}</span>
-            <span className="tabular-nums">{formatCount(counts[state])}</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }
 
@@ -190,7 +182,8 @@ function CurrentVideo({
   const { videoId } = item;
   const isOpen = openId === videoId;
   const tracks = item.review?.tracks ?? [];
-  const recorded = tracks.some((t) => t.removal !== null || t.recheck !== null);
+  // A note with records, or with a track set aside, is shown track by track and no longer edited.
+  const recorded = hasRecords(item) || tracks.some((t) => t.aside === true);
   const hasSubtitles = finding !== null && HAS_SUBTITLES.includes(finding);
   const shaped = (hasSubtitles ? drafts : []).map((d, i) => ({
     n: i + 1,
@@ -278,6 +271,14 @@ function CurrentVideo({
               ? 'Open this video in Studio, in the tab in front, to note what you see.'
               : 'Another video is open in Studio, so nothing can be noted here.'}
         </p>
+        <details>
+          <summary className="cursor-pointer text-ink-mute">How to work through a video</summary>
+          <ol aria-label="Steps for each video" className="mt-1 list-decimal pl-4">
+            {WORKFLOW.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </details>
 
         {session?.state === 'active' &&
           sessionTargets.map(({ n }) => {
@@ -592,6 +593,24 @@ function AddVideos({ items }: { items: readonly WorkItem[] }) {
               {formatCount(found.ids.length - fresh)} already on the list,{' '}
               {formatCount(found.ignored)} other cells left out.
             </p>
+            {found.malformed > 0 && (
+              <div role="alert" className="text-warn">
+                <p>
+                  {plural(found.malformed, 'cell')} look like a broken video ID or link and will not
+                  be added. Fix them in the file and choose it again, or add them later.
+                </p>
+                <ul aria-label="Rejected cells" className="list-disc pl-4 break-all">
+                  {found.rejects.map(({ row, value }) => (
+                    <li key={row}>
+                      Row {row}: {value}
+                    </li>
+                  ))}
+                </ul>
+                {found.malformed > MAX_REJECTS_SHOWN && (
+                  <p>Only the first {MAX_REJECTS_SHOWN} are shown.</p>
+                )}
+              </div>
+            )}
             {found.ids.length === 500 && (
               <p className="text-warn">
                 Exactly 500: Studio reports end there, so it may be cut off. Export another period.
@@ -632,11 +651,20 @@ function AllVideos({
   currentId: string | null;
   onPick: (videoId: string) => void;
 }) {
-  const [state, setState] = useState<WorkState | 'all'>('all');
-  const shown = useMemo(
-    () => (state === 'all' ? items : items.filter((item) => workStateOf(item) === state)),
-    [items, state],
-  );
+  const [state, setState] = useState<WorkState | 'all' | 'looks-due'>('all');
+  const [search, setSearch] = useState('');
+  const shown = useMemo(() => {
+    const now = new Date().toISOString();
+    const text = search.trim();
+    return items.filter(
+      (item) =>
+        (text === '' || item.videoId.includes(text)) &&
+        (state === 'all' ||
+          (state === 'looks-due'
+            ? (item.review?.tracks ?? []).some((t) => dueCheckpoint(t, now) !== null)
+            : workStateOf(item) === state)),
+    );
+  }, [items, state, search]);
   const scroller = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line react-hooks/incompatible-library -- documented TanStack Virtual usage
   const virtual = useVirtualizer({
@@ -648,11 +676,24 @@ function AllVideos({
   const options = Object.fromEntries([
     ['all', 'All'],
     ...(Object.keys(STATE) as WorkState[]).map((key) => [key, STATE[key].label]),
-  ]) as Record<WorkState | 'all', string>;
+    ['looks-due', 'Later look due'],
+  ]) as Record<WorkState | 'all' | 'looks-due', string>;
 
   return (
     <Card title="All videos on the list">
       <Choice label="Show" value={state} options={options} onChange={setState} />
+      <label className="mt-2 flex items-center justify-between gap-2 text-xs">
+        Find a video ID
+        <input
+          type="search"
+          value={search}
+          maxLength={11}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setSearch(event.target.value)}
+          className={`${FIELD} w-36`}
+        />
+      </label>
       <p className="my-2 text-xs text-ink-mute">{plural(shown.length, 'video')}</p>
       <div
         ref={scroller}
@@ -693,11 +734,19 @@ function AllVideos({
 }
 
 /** The list exists only in this browser profile, so it can be saved and put back. */
-function KeepSafe({ items }: { items: readonly WorkItem[] }) {
+function KeepSafe({
+  items,
+  sessions,
+}: {
+  items: readonly WorkItem[];
+  sessions: readonly Session[];
+}) {
   const run = useAppStore((s) => s.run);
   const notify = useAppStore((s) => s.notify);
   const pending = useAppStore((s) => s.pending);
-  const [step, setStep] = useState<'backup' | 'csv' | 'tracks' | 'pilot' | 'clear' | null>(null);
+  const [step, setStep] = useState<
+    'backup' | 'csv' | 'tracks' | 'report' | 'pilot' | 'clear' | null
+  >(null);
 
   const pilot = useMemo(
     () =>
@@ -712,12 +761,19 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
     [items],
   );
 
-  const save = (kind: 'backup' | 'csv' | 'tracks') => {
+  const save = (kind: 'backup' | 'csv' | 'tracks' | 'report') => {
     const now = new Date().toISOString();
     const name = `work-list_${now.slice(0, 10)}`;
-    if (kind === 'backup') saveFile(`${name}_backup.json`, backupOf(items, now), 'json');
+    if (kind === 'backup') saveFile(`${name}_backup.json`, backupOf(items, sessions, now), 'json');
     else if (kind === 'csv') saveFile(`${name}.csv`, workCsv(items), 'csv');
-    else saveFile(`${name}_tracks.csv`, tracksCsv(items), 'csv');
+    else if (kind === 'report') {
+      const appVersion = chrome.runtime.getManifest().version;
+      saveFile(
+        `${name}_report.json`,
+        reportJson(items, sessions, { savedAt: now, appVersion }),
+        'json',
+      );
+    } else saveFile(`${name}_tracks.csv`, tracksCsv(items), 'csv');
     setStep(null);
     notify({ tone: 'ok', text: 'Saved on this computer.' });
   };
@@ -732,15 +788,22 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
           <Button onClick={() => setStep('backup')}>Save backup</Button>
           <Button onClick={() => setStep('csv')}>Save as CSV</Button>
           <Button onClick={() => setStep('tracks')}>Save tracks as CSV</Button>
+          <Button onClick={() => setStep('report')}>Save report as JSON</Button>
           <Button onClick={() => setStep('pilot')}>Save numbers only</Button>
           <Button tone="danger" onClick={() => setStep('clear')}>
             Empty the list
           </Button>
         </div>
-        {(step === 'backup' || step === 'csv' || step === 'tracks') && (
+        {(step === 'backup' || step === 'csv' || step === 'tracks' || step === 'report') && (
           <Review
             key={step}
-            title={step === 'backup' ? 'Save a backup' : 'Save as CSV'}
+            title={
+              step === 'backup'
+                ? 'Save a backup'
+                : step === 'report'
+                  ? 'Save a report'
+                  : 'Save as CSV'
+            }
             statements={['It names my videos. I will keep it on this computer.']}
             saveLabel="Save file"
             onSave={() => save(step)}
@@ -748,7 +811,9 @@ function KeepSafe({ items }: { items: readonly WorkItem[] }) {
           >
             <p>
               {plural(items.length, 'video ID')}, what you noted about each, and when. No titles or
-              names.
+              names.{' '}
+              {step === 'backup' &&
+                `With ${plural(sessions.length, 'session')}, so it can all be put back.`}
             </p>
           </Review>
         )}
@@ -798,9 +863,15 @@ function Restore() {
     input.value = '';
     if (!backup) notify({ tone: 'error', text: 'This is not an undamaged work list backup.' });
     else {
+      const sessions = backup.schema === 2 ? backup.sessions : [];
       await run(
-        { type: 'worklist.restore', items: backup.items },
-        'Backup put back. Newer notes were kept.',
+        { type: 'worklist.restore', items: backup.items, sessions },
+        (result) =>
+          `Backup put back: ${plural(result.added, 'note')} added or updated, ` +
+          `${plural(result.sessions, 'session')} added. Newer notes were kept` +
+          (result.kept > 0
+            ? `, and ${plural(result.kept, 'note')} with recorded removals stayed as they are.`
+            : '.'),
       );
     }
   };
@@ -818,3 +889,16 @@ function Restore() {
     </Card>
   );
 }
+
+/** The way through one video. The extension never does any step in Studio. */
+const WORKFLOW = [
+  'Open the video in Studio, on its Subtitles page.',
+  'Note every subtitle track you see: language, kind, and name if two look alike.',
+  'Note whether each track has a backup. Download uploaded tracks first if you may need them.',
+  'Approve a scope: the exact tracks, counted, with the number typed back.',
+  'In Studio, delete one approved track yourself, on its own row.',
+  'Press F5, then check that track is gone and nothing else changed.',
+  'Record what you saw: removed and checked, not removed, or not sure.',
+  'Do the same for every approved track of the video, then go on to the next video.',
+  'Come back for the later looks after a day, a week and a month.',
+] as const;

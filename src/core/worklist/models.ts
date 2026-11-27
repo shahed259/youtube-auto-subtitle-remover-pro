@@ -57,10 +57,60 @@ export const RemovalSchema = z
   );
 export type Removal = z.infer<typeof RemovalSchema>;
 
+/**
+ * Later looks after a removal. Whether removed automatic captions come back is not documented, so a
+ * removal is followed by looks at these points. A look is what the person saw, never a guarantee.
+ */
+export const CHECKPOINTS = [
+  { id: 'day', days: 1, label: 'After a day' },
+  { id: 'week', days: 7, label: 'After a week' },
+  { id: 'month', days: 30, label: 'After a month' },
+] as const;
+export const CheckpointIdSchema = z.enum(['day', 'week', 'month', 'other']);
+export type CheckpointId = z.infer<typeof CheckpointIdSchema>;
+
+export const RecheckResultSchema = z.enum([
+  'still-absent',
+  'reappeared',
+  'uncertain',
+  'needs-review',
+]);
+export type RecheckResult = z.infer<typeof RecheckResultSchema>;
+
 export const RecheckSchema = z.strictObject({
   at: isoDate,
-  result: z.enum(['still-absent', 'reappeared']),
+  result: RecheckResultSchema,
+  /** Which planned look this was. Missing in looks recorded before 0.11.0. */
+  checkpoint: CheckpointIdSchema.optional(),
 });
+export type Recheck = z.infer<typeof RecheckSchema>;
+
+export const MAX_EVENTS = 60;
+
+/**
+ * One entry of a track's history. Entries are only ever added: a later record never erases what an
+ * earlier one said, so a removal that was followed by "it came back" is still on file.
+ */
+export const TrackEventSchema = z.strictObject({
+  at: isoDate,
+  what: z.enum([
+    'removed',
+    'not-removed',
+    'uncertain',
+    'settled-removed',
+    'settled-not-removed',
+    'settled-uncertain',
+    'still-absent',
+    'reappeared',
+    'look-uncertain',
+    'needs-review',
+    'set-aside',
+    'back-in-plan',
+  ]),
+  sessionId: z.uuid().nullable(),
+  checkpoint: CheckpointIdSchema.nullable(),
+});
+export type TrackEvent = z.infer<typeof TrackEventSchema>;
 
 /**
  * One caption track as the person identified it. `n` only numbers the rows; it is never a sign of
@@ -74,8 +124,12 @@ export const TrackNoteSchema = z.strictObject({
   label: z.string().max(60),
   backup: BackupSchema.nullable(),
   removal: RemovalSchema.nullable(),
-  /** A later look, because whether removed automatic captions come back is not documented. */
+  /** The latest later look, because whether removed automatic captions come back is not documented. */
   recheck: RecheckSchema.nullable(),
+  /** Set aside by the person for a closer look: never planned while set aside. */
+  aside: z.boolean().optional(),
+  /** Every record about this track, oldest first. Missing in notes made before 0.11.0. */
+  history: z.array(TrackEventSchema).max(MAX_EVENTS).optional(),
 });
 export type TrackNote = z.infer<typeof TrackNoteSchema>;
 
@@ -136,6 +190,37 @@ export function trackOpen(track: TrackNote): boolean {
   return track.removal === null || track.removal.outcome === 'not-removed';
 }
 
+/** Whether something about the track is unsettled and needs the person to look. */
+export function trackInDoubt(track: TrackNote): boolean {
+  return (
+    track.aside === true ||
+    track.removal?.outcome === 'uncertain' ||
+    (track.recheck !== null && track.recheck.result !== 'still-absent')
+  );
+}
+
+const DAY = 86_400_000;
+
+/**
+ * The planned later look that is due for a removed track, or null. A look counts for a checkpoint
+ * only if it was made after the removal it checks.
+ */
+export function dueCheckpoint(track: TrackNote, now: string): (typeof CHECKPOINTS)[number] | null {
+  if (track.removal?.outcome !== 'removed') return null;
+  const removedAt = Date.parse(track.removal.at);
+  const done = new Set(
+    (track.history ?? [])
+      .filter((e) => e.checkpoint !== null && Date.parse(e.at) >= removedAt)
+      .map((e) => e.checkpoint),
+  );
+  const elapsed = Date.parse(now) - removedAt;
+  const reached = CHECKPOINTS.filter((c) => elapsed >= c.days * DAY);
+  const last = reached.at(-1);
+  // A look at a later point also covers the earlier ones.
+  if (!last || CHECKPOINTS.slice(reached.length - 1).some((c) => done.has(c.id))) return null;
+  return last;
+}
+
 /**
  * Where a video stands. `removed` means a person removed every listed track and checked each one
  * after reloading. It is what they saw, not a verification by the extension.
@@ -145,14 +230,26 @@ export function workStateOf({ review }: Pick<WorkItem, 'review'>): WorkState {
   if (review.finding === 'none') return 'no-subtitles';
   if (!HAS_SUBTITLES.includes(review.finding)) return 'review';
   const tracks = review.tracks ?? [];
-  if (
-    tracks.some((t) => t.removal?.outcome === 'uncertain' || t.recheck?.result === 'reappeared')
-  ) {
-    return 'review';
-  }
+  if (tracks.some(trackInDoubt)) return 'review';
   if (tracks.some((t) => t.removal?.outcome === 'not-removed')) return 'failed';
   if (tracks.length === 0 || tracks.some((t) => t.removal === null)) return 'pending';
   return 'removed';
+}
+
+/** Setting a track aside is a remark; anything else in a track's history is a record. */
+const NOTE_ONLY: readonly TrackEvent['what'][] = ['set-aside', 'back-in-plan'];
+
+/**
+ * Whether a removal or a later look is on file for the video. Such a note is history: it is never
+ * rewritten, taken back, or replaced by a backup.
+ */
+export function hasRecords(item: Pick<WorkItem, 'review'>): boolean {
+  return (item.review?.tracks ?? []).some(
+    (t) =>
+      t.removal !== null ||
+      t.recheck !== null ||
+      (t.history ?? []).some((e) => !NOTE_ONLY.includes(e.what)),
+  );
 }
 
 export function countStates(items: readonly WorkItem[]): Record<WorkState, number> {

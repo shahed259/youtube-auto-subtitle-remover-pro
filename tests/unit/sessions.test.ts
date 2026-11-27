@@ -127,7 +127,7 @@ describe('what a person recorded', () => {
     const [head, first, second] = csv.trim().split('\r\n');
     expect(head).toContain('gone_after_reload');
     expect(first).toMatch(/,removed,true,true,true,.*,person$/);
-    expect(second).toMatch(/,,,,,,,,,$/);
+    expect(second).toMatch(/,,,,,,,,,false,0,$/);
   });
 });
 

@@ -191,14 +191,21 @@ needs the user's decision after Stage 2.
 
 User-reported on 27 November 2026, from the user's own Editor / Editor (Limited) account:
 
-| Question                                   | State         | Finding                                         |
-| ------------------------------------------ | ------------- | ----------------------------------------------- |
-| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
-| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+| Question                                  | State         | Finding                                                      |
+| ----------------------------------------- | ------------- | ------------------------------------------------------------ |
+| Studio shows Delete on an automatic track | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Studio shows Delete on an uploaded track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Removing an automatic track by hand works | USER-REPORTED | One pilot: an automatic bn track, gone after F5, 27 Nov 2026 |
+| Removing an uploaded track by hand works  | NOT VERIFIED  | No pilot on an uploaded or created track yet                 |
+| A removed track stays gone                | NOT VERIFIED  | Needs the later looks: after a day, a week and a month       |
+| A program may remove tracks in Studio     | NOT VERIFIED  | Needs YouTube's prior written permission                     |
 
 ## The first supervised removal: one track (0.10.0)
+
+**Result, user-reported on 27 November 2026:** one automatic Bangla (bn) track, Editor / Editor (Limited), deleted
+in Studio by the user, absent after reloading, recorded as removed and checked. Still to do: check the other tracks
+and the video's details independently, and make the later looks (a day, a week, a month). An uploaded track has not
+been piloted yet.
 
 You remove one track in Studio yourself. The extension records what you checked. It removes nothing, clicks
 nothing and reads only the tab's address. Stop at any step if something looks different from what is described.
@@ -269,6 +276,63 @@ Anything unexpected:
 | It came back later                      | Removal works but does not last for automatic tracks; plan repeated looks before going on |
 
 Even when removal by hand works, a program doing it needs YouTube's prior written permission.
+
+## Working through a large list (0.11.0)
+
+The same by-hand removal, organized for 2,000 videos and more. The extension removes nothing, clicks nothing and
+reads only the tab's address. Delete only what a session approved, on that track's own row.
+
+**1. Import** (nothing changes on YouTube)
+
+1. `chrome://extensions`: reload, check **0.11.0**. F5 in Studio.
+2. **Overview → Open work list → Add videos.** Choose a `.csv` or `.txt` file of your own with video IDs or
+   links (watch, youtu.be, Shorts or Studio links), or paste the list. Not every Studio export holds IDs: every
+   column is checked and you choose the one that does.
+3. Read the preview: videos found, repeated, already on the list, other cells. Broken IDs are listed with their
+   row numbers and never added. Fix them in the file and choose it again, or add them later.
+4. Tick that you compared one ID with one of your videos, then **Add**. Videos already listed keep their notes.
+5. **Save backup** straight away, and after every work session. Keep the files outside this project folder.
+
+**2. Tie the channel**
+
+6. Open your channel's Dashboard in Studio. **Tie the list to the channel in front.**
+
+**3. Note the tracks, video by video**
+
+7. Open the video's Subtitles page in Studio (**Open in Studio**). For every track: **Add a track**, language
+   code, kind, and the name Studio shows if two look alike. Set **Backup**; download uploaded tracks first.
+   **Save and next** moves on. "How to work through a video" in the panel lists the steps.
+
+**4. Pilot an uploaded track** (recommended before uploaded tracks are batched)
+
+8. The automatic pilot passed, so batches are open. Before removing uploaded tracks in bulk, do one uploaded
+   track first as a batch of one video, and report it like the first pilot.
+
+**5. Batches**
+
+9. **Plan a removal session**: kinds, languages, "Only tracks with a backup", and **Videos in this batch, at most**
+   (10, 25, 50 or 100; 50 is usual). Read the counts, **Save this scope as CSV**, **Review this scope**.
+10. With your channel's page in front: tick both statements, type the number of tracks, **Approve and start**.
+11. **Show the next video.** For each approved track: delete it in Studio on its own row, press **F5**, tick the
+    three checks that are true, then **Removed and checked**, **Not removed** or **Not sure**.
+12. A track you cannot identify for certain: **Set aside for review**. It leaves every plan until you put it back.
+13. Pause any time. The session also pauses by itself when another channel's page is in front, when the
+    emergency stop is pressed, and after Chrome restarts or the extension is reloaded. **Resume** yourself.
+
+**6. Later looks and review**
+
+14. The dashboard counts **Later looks due**. **Show → Later look due** lists the videos. Open each, press F5,
+    and record **Still gone**, **It came back**, **Not sure** or **Needs review**.
+15. **Show → Needs a look**: settle "not sure" records by looking again. A track that came back is open again
+    and goes into the next batch.
+
+**7. Reports**
+
+16. **Save report as JSON** (summary, sessions, every track with its history) and **Save tracks as CSV**. They name
+    your videos: keep them on this computer.
+
+**Stop** if Studio shows anything other than the documented menu, if any other track or the video changes, or if
+the data check on the dashboard reports a problem. Report what you saw, without IDs or titles.
 
 ## Stage 3: Full captures
 

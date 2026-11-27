@@ -11,6 +11,66 @@
 | 6 Dashboard          | Complete on demo data, 25 November 2026                           |
 | 7 QA and production  | Done locally, 25 November 2026. CI runs on GitHub: see below      |
 
+## Large lists and the first real pilot, version 0.11.0
+
+27 November 2026. **User-reported:** the first supervised removal on the real channel. One automatic Bangla (bn)
+track, Editor / Editor (Limited), deleted in Studio by the user, absent after reloading, recorded in the extension
+as removed and checked. Not an automated or API result. The other tracks and the video's details are still to be
+checked independently; no other real removal is recorded here.
+
+| Question                                  | State         | Finding                                                |
+| ----------------------------------------- | ------------- | ------------------------------------------------------ |
+| Studio shows Delete on an automatic track | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026        |
+| Studio shows Delete on an uploaded track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026        |
+| Removing an automatic track by hand works | USER-REPORTED | One pilot: an automatic bn track, gone after F5        |
+| Removing an uploaded track by hand works  | NOT VERIFIED  | No pilot on an uploaded or created track yet           |
+| A removed track stays gone                | NOT VERIFIED  | Needs the later looks: after a day, a week and a month |
+| A program may remove tracks in Studio     | NOT VERIFIED  | Needs YouTube's prior written permission               |
+
+Built; the extension still removes nothing, clicks nothing and reads only the tab's address:
+
+- **Later looks** at a day, a week and a month: still gone, came back, not sure, needs review. Due looks are
+  counted and filterable. Only "still gone" settles a track.
+- **Track history**, append-only: every removal, look and set-aside is kept. A removal that came back stays on
+  file, and a new removal no longer leaves the video marked "came back" (fixed; it did in 0.10.0).
+- **Set aside for review:** a track in doubt leaves every plan, and cannot be recorded, until put back.
+- **Import:** broken IDs and links are listed with their row numbers and never added. Repeats, IDs already listed
+  and other cells are counted, as before.
+- **Batches** of 10, 25, 50 or 100 videos, 50 by default; a video's fitting tracks are never split.
+- **Sessions** pause after a browser start and after an extension reload or update. Resuming is refused while
+  another channel's page is in front, in the background as well as in the panel.
+- **Dashboard:** imported, not inspected, with and without subtitles, tracks, removed and checked, still to
+  remove, failed, not sure, came back, set aside, looks due, completed, needing review, remaining, percent.
+  Session history. A data check of records that contradict each other, also part of the stored-data check.
+- **Search** by video ID; filter by state or by "Later look due". **JSON report** (summary, sessions, tracks with
+  history, flagged `recordedBy: person`, `verifiedByExtension: false`, `simulated: false`).
+- **Backup** now holds the sessions too. Restoring never replaces a note that has records, however new the file;
+  open sessions come back paused (or cancelled if one is open). Backups from 0.10.0 still read.
+- A pilot whose track later came back still counts as passed (fixed: in 0.10.0 it stopped counting).
+- Policy pages read again ([FEASIBILITY.md](FEASIBILITY.md)): no officially supported bulk route for this role.
+
+Results, Windows 11, Node 24.22.1, Playwright Chromium (made-up IDs and stand-in pages only):
+
+- Typecheck, lint (zero warnings) and format check: pass
+- Unit and integration tests: 760 passed, 0 failed, 34 files. Mock channels of 10, 50, 100, 2,500 and 10,000 videos
+  with automatic, uploaded and unknown tracks, several languages, empty lists and unchecked videos: batches of 10,
+  25, 50 and 100, and successive batches covering every track exactly once
+- Browser tests: 59 passed, 0 failed. New: import with a broken ID, pilot on an automatic bn track, a later look,
+  a batch of at most 10, a browser restart leaving the session paused, search, and the JSON report
+- Large-channel tests: 4 passed, 0 failed. Work list of 10,000 IDs: a 10,125-row file checked in 87 ms, added and
+  shown in 864 ms, one found in 10 ms, report 921 ms, backup 123 ms, restored in 343 ms. Simulated removal of every
+  track of 2,500 demo videos: 249 s (limit 500 s)
+- Security audit and production build: pass, 10 files, `dist` identical to the tested build. `npm audit`: 0
+- Fault injection in a copy: 24 new rules broken one at a time. 21 were caught at once. Tests were added for the
+  other three (history alone protecting a note, a pilot passing only by its own removal, a later look covering
+  earlier checkpoints); all three are now caught. The second was a real gap; the other two are reachable only
+  through restored data
+- Found and fixed: a pilot stopped counting once its track came back; a track removed again kept "came back"
+  and its video stayed in review; resuming was refused on another channel's page only in the panel. In the browser
+  test, Chrome's browser-start event alone did not pause the session after a restart; with the install and update
+  event added as well, it does. A real Chrome restart has not been tried
+- No real Studio page was opened by any test, and no real caption was touched
+
 ## Supervised removal by hand, version 0.10.0
 
 27 November 2026. **User-reported:** Studio shows Delete enabled to Editor / Editor (Limited) for automatic and

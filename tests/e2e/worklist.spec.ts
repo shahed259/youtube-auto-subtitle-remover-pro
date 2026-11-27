@@ -396,3 +396,97 @@ test('a pilot, then a batch, removed by hand and recorded track by track', async
   );
   expect(ext.problems).toEqual([]);
 });
+
+test('a large-list workflow: import errors, later looks, batch size, restart, report', async ({
+  ext,
+  restartBrowser,
+}) => {
+  test.setTimeout(SLOW * 4);
+  const { panel } = ext;
+  const studio = await standIn(ext);
+  await openList(panel);
+
+  // A broken ID is shown with its row, and never added.
+  await choose(panel, ['Video ID', ID(1), ID(2), ID(3), 'broken1234', ID(1)].join('\n'));
+  await expect(
+    panel.getByText('3 videos found, 1 repeated, 0 already on the list, 2 other cells left out.'),
+  ).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Rejected cells' })).toHaveText('Row 5: broken1234');
+  await compare(panel);
+  await button(panel, 'Add 3 videos').click();
+
+  await open(studio, 1);
+  await button(panel, 'Use the page in front').click();
+  await note(panel, 'Automatic only', 'I am not sure', [['bn', 'Automatic']]);
+  await open(studio, 2);
+  await note(panel, 'Uploaded or created only', 'I am not sure', [['en', 'Uploaded or created']]);
+
+  // The pilot: one automatic Bangla track, as in the user's real pilot, but on a stand-in page.
+  await open(studio, 1);
+  await button(panel, 'Show the open video')
+    .click()
+    .catch(() => undefined);
+  await panel.getByRole('checkbox', { name: /^Track 1: bn, automatic/ }).check();
+  await channelPage(studio);
+  await button(panel, 'Tie the list to the channel in front').click();
+  await approve(panel, 1, 'Approve the pilot');
+  await open(studio, 1);
+  await checkAll(panel, /^Track 1: bn, automatic/);
+  await panel
+    .getByRole('region', { name: /^Track 1: bn/ })
+    .getByRole('button', { name: 'Removed and checked' })
+    .click();
+  await expect(panel.getByText('Removed and checked by you')).toBeVisible();
+
+  // A later look is recorded with the track's history; nothing earlier is lost.
+  await button(panel, 'Still gone').click();
+  await expect(panel.getByText('Removed, checked, still gone later')).toBeVisible();
+  await panel.getByText('History (2)').click();
+  await expect(panel.getByRole('list', { name: 'History of track 1' })).toContainText(
+    'later look: still gone',
+  );
+
+  // A batch of at most 10 videos: the default is 50.
+  await expect(panel.getByLabel('Videos in this batch, at most')).toHaveValue('50');
+  await panel.getByLabel('Videos in this batch, at most').selectOption('10');
+  await expect(panel.getByText(/^1 track in 1 video\. Left out/)).toBeVisible();
+  await button(panel, 'Review this scope').click();
+  await channelPage(studio);
+  await approve(panel, 1, 'Approve and start');
+  await expect(panel.getByRole('heading', { name: 'Removal session' })).toBeVisible();
+
+  // After a browser restart the session waits, paused, for the person.
+  const after = (await restartBrowser()).panel;
+  await openList(after);
+  await expect(after.getByRole('heading', { name: 'Removal session' })).toBeVisible();
+  await expect(after.getByText('paused', { exact: true })).toBeVisible();
+  await expect(after.getByText('Data check: the records fit together.')).toBeVisible();
+
+  await after.getByLabel('Find a video ID').fill(ID(2));
+  await expect(after.getByText('1 video', { exact: true })).toBeVisible();
+
+  await button(after, 'Save report as JSON').click();
+  await after.getByRole('checkbox', { name: /names my videos/ }).check();
+  const report = await download(after, 'Save file');
+  expect(report.name).toMatch(/^work-list_\d{4}-\d\d-\d\d_report\.json$/);
+  const parsed = JSON.parse(report.text) as {
+    verifiedByExtension: boolean;
+    simulated: boolean;
+    summary: Record<string, number>;
+    sessions: { kind: string; state: string; removed: number }[];
+  };
+  expect(parsed.verifiedByExtension).toBe(false);
+  expect(parsed.simulated).toBe(false);
+  expect(parsed.summary).toMatchObject({
+    videos: 3,
+    notInspected: 1,
+    tracks: 2,
+    removedChecked: 1,
+    pendingTracks: 1,
+    stillGoneLater: 1,
+  });
+  expect(parsed.sessions.map((s) => [s.kind, s.state, s.removed])).toEqual([
+    ['batch', 'paused', 0],
+    ['pilot', 'finished', 1],
+  ]);
+});

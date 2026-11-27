@@ -28,7 +28,24 @@ self.addEventListener('unhandledrejection', (event) => {
 services.queue.ready().catch((error: unknown) => {
   void services.logger.log('error', 'queue.recovery-failed', { cause: error });
 });
-chrome.runtime.onStartup.addListener(() => undefined);
+/**
+ * After a browser restart, or after the extension was reloaded or updated, a removal session waits for
+ * the person: they look at where they were, with their channel in front, and resume it themselves.
+ * Not on every worker start: Chrome stops an idle worker while the person works in Studio.
+ */
+function pauseAfterRestart(cause: string): void {
+  void services.worklist
+    .pauseActive(new Date().toISOString())
+    .then((paused) =>
+      paused > 0
+        ? services.logger.log('warn', 'worklist.paused-after-restart', { paused, cause })
+        : undefined,
+    )
+    .catch((error: unknown) =>
+      services.logger.log('error', 'worklist.pause-after-restart-failed', { cause: error }),
+    );
+}
+chrome.runtime.onStartup.addListener(() => pauseAfterRestart('browser-start'));
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((error: unknown) => {
   void services.logger.log('error', 'sidepanel.behavior-failed', { cause: error });
@@ -36,6 +53,7 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((error
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   void services.logger.log('info', 'extension.installed', { reason, version: services.version });
+  pauseAfterRestart(reason);
 });
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {

@@ -113,6 +113,8 @@ describe('reading a list', () => {
       ids: ['dQw4w9WgXcQ', 'aaaaaaaaaaa'],
       repeated: 0,
       ignored: 1,
+      malformed: 0,
+      rejects: [],
     });
     expect(videosInColumn([['aaaaaaaaaaa'], ['aaaaaaaaaaa']], 0)).toMatchObject({ repeated: 1 });
   });
@@ -210,13 +212,13 @@ describe('the stored list', () => {
 
   it('comes back from a backup, and a newer note here wins', async () => {
     const from = [item(1, review()), item(2)];
-    const backup = readBackup(backupOf(from, AT));
+    const backup = readBackup(backupOf(from, [], AT));
     expect(backup?.items).toEqual(from);
     const list = new WorklistRepository(testDb());
     await list.add([id(1)], AT);
     const newer = review({ finding: 'unclear', languages: [], basis: 'not-sure' });
     await list.review(id(1), { ...newer, checkedAt: '2026-12-01T00:00:00.000Z' });
-    expect(await list.restore(from)).toEqual({ added: 1, already: 1 });
+    expect(await list.restore(from)).toEqual({ added: 1, already: 1, kept: 0, sessions: 0 });
     expect((await list.list())[0]?.review?.finding).toBe('unclear');
     await list.review(id(1), { ...newer, checkedAt: '2026-01-01T00:00:00.000Z' });
     await list.restore(from);
@@ -224,13 +226,14 @@ describe('the stored list', () => {
   });
 
   it('accepts no damaged or foreign backup', () => {
-    const good = backupOf([item(1)], AT);
+    const good = backupOf([item(1)], [], AT);
     for (const text of [
       '',
       '[]',
       '<html>',
       good.replace('"live"', '"mock"'),
-      good.replace('"schema": 1', '"schema": 2'),
+      good.replace('"schema": 2', '"schema": 3'),
+      good.replace('"sessions": []', '"sessions": [{}]'),
       good.replace('Not verified', 'Verified'),
     ]) {
       expect(readBackup(text)).toBeNull();

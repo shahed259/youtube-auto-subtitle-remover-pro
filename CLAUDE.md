@@ -13,14 +13,16 @@ and where automation is not permitted, the best compliant workflow done by a per
 
 ## Capability records (`src/core/studio/capability-records.ts`)
 
-Three separate questions; none follows from another. Change an entry only from what the user reports or provides.
+Separate questions; none follows from another. Change an entry only from what the user reports or provides.
 
-| Question                                   | State         | Finding                                         |
-| ------------------------------------------ | ------------- | ----------------------------------------------- |
-| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
-| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+| Question                                  | State         | Finding                                                      |
+| ----------------------------------------- | ------------- | ------------------------------------------------------------ |
+| Studio shows Delete on an automatic track | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Studio shows Delete on an uploaded track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Removing an automatic track by hand works | USER-REPORTED | One pilot: an automatic bn track, gone after F5, 27 Nov 2026 |
+| Removing an uploaded track by hand works  | NOT VERIFIED  | No pilot on an uploaded or created track yet                 |
+| A removed track stays gone                | NOT VERIFIED  | Needs the later looks: after a day, a week and a month       |
+| A program may remove tracks in Studio     | NOT VERIFIED  | Needs YouTube's prior written permission                     |
 
 ## Isolation
 
@@ -121,6 +123,16 @@ case; calling `npx vitest` from a `d:\` terminal makes every suite fail.
   front; "removed" needs all three checks. Records of removals are never rewritten or deleted by other commands.
 - Never call a person's record "verified": it is "removed and checked by you". Never say removed automatic
   captions cannot come back.
+- A track's `history` is append-only. No command rewrites or drops an entry; a removal followed by "it came back"
+  stays on file. A backup never replaces a note that has records (`hasRecords`), however new the file is.
+- Later looks follow `CHECKPOINTS` (a day, a week, a month) and record still gone, came back, not sure or needs
+  review. Only "still gone" settles a track; the others make the video need a look.
+- A track set aside is never planned or recorded until the person puts it back.
+- Batches are limited by video count (`BATCH_SIZES`, 50 by default) and never split a video's fitting tracks.
+- An open session is paused after a browser start or an extension reload or update, never resumed by code, and
+  cannot be resumed while another channel's page is in front.
+- Dashboard numbers come from `summarize` in `core/worklist/dashboard.ts` only, and count the person's records on
+  real videos. Demo simulation results never appear there.
 - Mock identifiers contain `:`; every record carries `source`. Keep mock and live data separable.
 
 ## Workflow

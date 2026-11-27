@@ -13,10 +13,16 @@ import {
   MAX_LANGUAGES,
   MAX_TRACKS,
   MAX_WORK_ITEMS,
+  RecheckResultSchema,
   TrackKindSchema,
   WorkItemSchema,
 } from '@/core/worklist/models';
-import { ScopeSchema, SessionFilterSchema, SessionSchema } from '@/core/worklist/session';
+import {
+  MAX_SESSIONS,
+  ScopeSchema,
+  SessionFilterSchema,
+  SessionSchema,
+} from '@/core/worklist/session';
 
 const jobId = z.uuid();
 const videoId = z.string().regex(LIVE_VIDEO_ID);
@@ -79,6 +85,8 @@ export const CommandSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worklist.restore'),
     items: z.array(WorkItemSchema).max(MAX_WORK_ITEMS),
+    /** From backups made with 0.11.0 or later. */
+    sessions: z.array(SessionSchema).max(MAX_SESSIONS).optional(),
   }),
   z.strictObject({
     type: z.literal('worklist.review'),
@@ -132,8 +140,10 @@ export const CommandSchema = z.discriminatedUnion('type', [
     type: z.literal('worklist.recheck'),
     videoId,
     n,
-    result: z.enum(['still-absent', 'reappeared']),
+    result: RecheckResultSchema,
   }),
+  /** Sets a track aside for a closer look, or puts it back in the plan. */
+  z.strictObject({ type: z.literal('worklist.setAside'), videoId, n, aside: z.boolean() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 export type CommandType = Command['type'];
@@ -162,6 +172,10 @@ const AddedSchema = z.strictObject({
   already: z.int().nonnegative(),
 });
 const CountSchema = z.strictObject({ count: z.int().nonnegative() });
+const RestoredSchema = AddedSchema.extend({
+  kept: z.int().nonnegative(),
+  sessions: z.int().nonnegative(),
+});
 
 export const ResultSchemas = {
   'system.status': z.strictObject({
@@ -190,7 +204,7 @@ export const ResultSchemas = {
   'jobs.forget': CountSchema,
   'worklist.add': AddedSchema,
   'worklist.addOpenVideo': AddedSchema,
-  'worklist.restore': AddedSchema,
+  'worklist.restore': RestoredSchema,
   'worklist.review': CountSchema,
   'worklist.undo': CountSchema,
   'worklist.remove': CountSchema,
@@ -205,6 +219,7 @@ export const ResultSchemas = {
   'worklist.recordRemoval': SessionSchema,
   'worklist.resolve': CountSchema,
   'worklist.recheck': CountSchema,
+  'worklist.setAside': CountSchema,
 } as const satisfies Record<CommandType, z.ZodType>;
 export type CommandResult<T extends CommandType> = z.infer<(typeof ResultSchemas)[T]>;
 

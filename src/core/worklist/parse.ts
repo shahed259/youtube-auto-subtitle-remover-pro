@@ -97,24 +97,55 @@ export function inspectTable(rows: readonly (readonly string[])[]): TableInfo {
   return { columns, uneven: rows.filter((row) => row.length !== expected).length };
 }
 
+/**
+ * A cell that seems meant as a video but is not a valid one: a YouTube link without a usable video,
+ * or a run of ID characters of the wrong length. Such a cell is reported, never repaired.
+ */
+export function looksMalformed(value: string): boolean {
+  const cell = value.startsWith("'") ? value.slice(1) : value;
+  if (videoIdIn(cell) !== null) return false;
+  if (/youtu\.?be|youtube\.com/i.test(cell)) return true;
+  return /^[\w-]{8,14}$/.test(cell) && /\d/.test(cell) && /[A-Za-z]/.test(cell);
+}
+
+export const MAX_REJECTS_SHOWN = 20;
+
+export interface Rejected {
+  /** 1-based, counting the rows that are not empty, the heading included. */
+  row: number;
+  value: string;
+}
+
 export interface FoundVideos {
   ids: string[];
   repeated: number;
   /** Cells that are neither empty nor a video, such as a heading or a total. */
   ignored: number;
+  /** Of the ignored cells, those that look like a broken video ID or link. */
+  malformed: number;
+  /** The first malformed cells, with their rows, so the person can fix the file. */
+  rejects: Rejected[];
 }
 
 export function videosInColumn(rows: readonly (readonly string[])[], index: number): FoundVideos {
   const ids = new Set<string>();
   let repeated = 0;
   let ignored = 0;
-  for (const row of rows) {
+  let malformed = 0;
+  const rejects: Rejected[] = [];
+  for (const [i, row] of rows.entries()) {
     const cell = row[index] ?? '';
     if (cell === '') continue;
     const id = videoIdIn(cell);
-    if (!id) ignored += 1;
-    else if (ids.has(id)) repeated += 1;
+    if (!id) {
+      ignored += 1;
+      if (looksMalformed(cell)) {
+        malformed += 1;
+        if (rejects.length < MAX_REJECTS_SHOWN)
+          rejects.push({ row: i + 1, value: cell.slice(0, 80) });
+      }
+    } else if (ids.has(id)) repeated += 1;
     else ids.add(id);
   }
-  return { ids: [...ids], repeated, ignored };
+  return { ids: [...ids], repeated, ignored, malformed, rejects };
 }

@@ -1,4 +1,11 @@
-import type { Backup, TrackKind, TrackNote, WorkState } from '@/core/worklist/models';
+import type {
+  Backup,
+  RecheckResult,
+  TrackEvent,
+  TrackKind,
+  TrackNote,
+  WorkState,
+} from '@/core/worklist/models';
 import type { Tone } from '@/sidepanel/components/ui';
 
 export const STATE: Record<WorkState, { label: string; tone: Tone }> = {
@@ -41,12 +48,37 @@ export function trackName(track: Pick<TrackNote, 'n' | 'language' | 'kind' | 'la
   return `Track ${track.n}: ${track.language}, ${KIND[track.kind].toLowerCase()}${label}`;
 }
 
+export const LATER_LOOK: Record<RecheckResult, string> = {
+  'still-absent': 'Still gone',
+  reappeared: 'It came back',
+  uncertain: 'Not sure',
+  'needs-review': 'Needs review',
+};
+
+export const EVENT: Record<TrackEvent['what'], string> = {
+  removed: 'removed, checked after reloading',
+  'not-removed': 'tried, still there',
+  uncertain: 'not sure after removing',
+  'settled-removed': 'looked again: removed and checked',
+  'settled-not-removed': 'looked again: still there',
+  'settled-uncertain': 'looked again: still not sure',
+  'still-absent': 'later look: still gone',
+  reappeared: 'later look: it came back',
+  'look-uncertain': 'later look: not sure',
+  'needs-review': 'later look: needs review',
+  'set-aside': 'set aside for review',
+  'back-in-plan': 'put back in the plan',
+};
+
 export function trackStatus(track: TrackNote): string {
   if (track.recheck?.result === 'reappeared') return 'Came back. Remove it again';
+  if (track.aside === true) return 'Set aside for review';
   if (!track.removal) return 'Not removed yet';
   const { outcome } = track.removal;
   if (outcome === 'not-removed') return 'Not removed (tried)';
   if (outcome === 'uncertain') return 'Not sure: look again';
+  if (track.recheck?.result === 'uncertain') return 'Removed, but not sure at a later look';
+  if (track.recheck?.result === 'needs-review') return 'Removed, marked for review at a later look';
   return track.recheck?.result === 'still-absent'
     ? 'Removed, checked, still gone later'
     : 'Removed and checked by you';

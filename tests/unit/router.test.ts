@@ -70,6 +70,7 @@ describe('router', () => {
       'worklist.recordRemoval',
       'worklist.resolve',
       'worklist.recheck',
+      'worklist.setAside',
     ]);
   });
 

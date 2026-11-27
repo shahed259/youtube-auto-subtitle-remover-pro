@@ -7,29 +7,75 @@ import {
   type TrackNote,
   type WorkItem,
 } from './models';
-import type { Target } from './session';
+import { sessionHistory, summarize } from './dashboard';
+import { MAX_SESSIONS, SessionSchema, type Session, type Target } from './session';
+
+const NOTE = 'What a person saw. Not verified, and not permission to remove anything.';
 
 /** Everything in the list, so that it can be put back after a reinstall. */
-export const WorkBackupSchema = z.strictObject({
+const BackupV1Schema = z.strictObject({
   schema: z.literal(1),
   kind: z.literal('work-list'),
-  note: z.literal('What a person saw. Not verified, and not permission to remove anything.'),
+  note: z.literal(NOTE),
   savedAt: z.iso.datetime(),
   items: z.array(WorkItemSchema).max(MAX_WORK_ITEMS),
 });
+/** Since 0.11.0, with the sessions, so that removal records keep their approved scopes. */
+const BackupV2Schema = BackupV1Schema.extend({
+  schema: z.literal(2),
+  sessions: z.array(SessionSchema).max(MAX_SESSIONS),
+});
+export const WorkBackupSchema = z.discriminatedUnion('schema', [BackupV1Schema, BackupV2Schema]);
 export type WorkBackup = z.infer<typeof WorkBackupSchema>;
 
-export const MAX_BACKUP_BYTES = 10_000_000;
+export const MAX_BACKUP_BYTES = 50_000_000;
 
-export function backupOf(items: readonly WorkItem[], savedAt: string): string {
+export function backupOf(
+  items: readonly WorkItem[],
+  sessions: readonly Session[],
+  savedAt: string,
+): string {
   const backup: WorkBackup = {
-    schema: 1,
+    schema: 2,
     kind: 'work-list',
-    note: 'What a person saw. Not verified, and not permission to remove anything.',
+    note: NOTE,
     savedAt,
     items: [...items],
+    sessions: [...sessions],
   };
   return `${JSON.stringify(backup, null, 1)}\n`;
+}
+
+/**
+ * A report to read or process elsewhere: the summary, every session, and every track with its
+ * history. Every number is a person's record on real videos; none is a demo or simulated result, and
+ * none is verified by the extension.
+ */
+export function reportJson(
+  items: readonly WorkItem[],
+  sessions: readonly Session[],
+  { savedAt, appVersion }: { savedAt: string; appVersion: string },
+): string {
+  const report = {
+    schema: 1,
+    kind: 'work-list-report',
+    appVersion,
+    savedAt,
+    source: 'live',
+    recordedBy: 'person',
+    verifiedByExtension: false,
+    simulated: false,
+    summary: summarize(items, savedAt),
+    sessions: sessionHistory(sessions, items),
+    videos: items.map((item) => ({
+      videoId: item.videoId,
+      state: workStateOf(item),
+      finding: item.review?.finding ?? null,
+      checkedAt: item.review?.checkedAt ?? null,
+      tracks: item.review?.tracks ?? [],
+    })),
+  };
+  return `${JSON.stringify(report, null, 1)}\n`;
 }
 
 /** Null if it is anything other than an undamaged backup. */
@@ -90,6 +136,9 @@ const TRACK_COLUMNS = [
   'session_id',
   'later_look',
   'later_look_at',
+  'later_look_point',
+  'set_aside',
+  'records',
   'checked_by',
 ] as const;
 
@@ -113,6 +162,9 @@ export const tracksCsv = (items: readonly WorkItem[]): string =>
         t.removal?.sessionId ?? null,
         t.recheck?.result ?? null,
         t.recheck?.at ?? null,
+        t.recheck?.checkpoint ?? null,
+        t.aside === true,
+        t.history?.length ?? 0,
         t.removal ? 'person' : null,
       ]),
     ),

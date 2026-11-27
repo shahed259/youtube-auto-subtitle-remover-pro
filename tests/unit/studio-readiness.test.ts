@@ -264,14 +264,23 @@ describe('permissions and capabilities', () => {
   it('keeps what Studio shows, what works and what is permitted as separate records', () => {
     expect(CAPABILITY_RECORDS.uiDeleteAutomatic.state).toBe('USER-REPORTED');
     expect(CAPABILITY_RECORDS.uiDeleteUploaded.state).toBe('USER-REPORTED');
-    // A button that is shown proves neither that removing works nor that a program may do it.
-    expect(CAPABILITY_RECORDS.removalWorks.state).toBe('NOT VERIFIED');
+    // One pilot on one automatic track, reported by the user. It proves nothing about uploaded
+    // tracks, about whether the track stays gone, or about a program being allowed to do it.
+    expect(CAPABILITY_RECORDS.removalWorksAutomatic.state).toBe('USER-REPORTED');
+    expect(CAPABILITY_RECORDS.removalWorksAutomatic.finding).toContain(
+      'One automatic Bangla (bn) track',
+    );
+    expect(CAPABILITY_RECORDS.removalWorksUploaded.state).toBe('NOT VERIFIED');
+    expect(CAPABILITY_RECORDS.staysGone.state).toBe('NOT VERIFIED');
     expect(CAPABILITY_RECORDS.automationAuthorized.state).toBe('NOT VERIFIED');
+    // Nothing is VERIFIED: every finding so far is what the user reported.
+    expect(Object.values(CAPABILITY_RECORDS).map((r) => r.state)).not.toContain('VERIFIED');
     expect(READ_AUTHORIZATION).toBeNull();
     const shown = capabilities(FEATURES).filter((c) => c.status === 'User-reported');
     expect(shown.map((c) => c.label)).toEqual([
       CAPABILITY_RECORDS.uiDeleteAutomatic.question,
       CAPABILITY_RECORDS.uiDeleteUploaded.question,
+      CAPABILITY_RECORDS.removalWorksAutomatic.question,
     ]);
   });
 

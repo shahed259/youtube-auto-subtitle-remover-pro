@@ -31,8 +31,14 @@ interface AppState {
   refreshStudio: () => Promise<void>;
   /** Must work even if the background does not. */
   engageStop: () => Promise<void>;
-  /** Runs a user-initiated command, reports the outcome, and returns whether it succeeded. */
-  run: (command: Command, success: string) => Promise<boolean>;
+  /**
+   * Runs a user-initiated command, reports the outcome, and returns whether it succeeded. The success
+   * message may be worked out from the result.
+   */
+  run: <C extends Command>(
+    command: C,
+    success: string | ((result: CommandResult<C['type']>) => string),
+  ) => Promise<boolean>;
 }
 
 function describe(error: unknown): string {
@@ -134,8 +140,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   run: async (command, success) => {
     set({ pending: command.type, notice: null });
     try {
-      await sendCommand(command);
-      set({ notice: { tone: 'ok', text: success } });
+      const result = await sendCommand(command);
+      set({
+        notice: { tone: 'ok', text: typeof success === 'string' ? success : success(result) },
+      });
       return true;
     } catch (error) {
       set({ notice: { tone: 'error', text: describe(error) } });

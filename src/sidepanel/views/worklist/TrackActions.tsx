@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { TrackNote } from '@/core/worklist/models';
+import { dueCheckpoint, type RecheckResult, type TrackNote } from '@/core/worklist/models';
 import { Choice, Tick } from '@/sidepanel/components/diagnostics/evidence-ui';
 import { Button } from '@/sidepanel/components/ui';
 import { useAppStore } from '@/sidepanel/store/app-store';
-import { BACKUP, STUDIO_STEPS, trackName, trackStatus } from './labels';
+import { BACKUP, EVENT, LATER_LOOK, STUDIO_STEPS, trackName, trackStatus } from './labels';
 
 const CHECKS = {
   absent: 'After pressing F5, this track is no longer listed.',
@@ -89,6 +89,7 @@ export function RemoveTrack({
       <CheckList checks={checks} onChange={setChecks} />
       {!isOpen && <p className="text-warn">Open this video in Studio, in the tab in front.</p>}
       <div className="flex flex-wrap gap-2">
+        <SetAside videoId={videoId} track={track} disabled={!isOpen || pending !== null} />
         <Button
           tone="primary"
           disabled={!all || !isOpen || pending !== null}
@@ -122,6 +123,7 @@ export function TrackRecord({
   const [checks, setChecks] = useState(NONE);
   const outcome = track.removal?.outcome;
   const busy = !isOpen || pending !== null;
+  const due = dueCheckpoint(track, new Date().toISOString());
 
   return (
     <li className="flex flex-col gap-1.5 rounded-lg bg-navy-800 p-2.5">
@@ -147,24 +149,75 @@ export function TrackRecord({
         </>
       )}
       {outcome === 'removed' && (
-        <div className="flex flex-wrap gap-2">
-          <span className="self-center text-ink-mute">Later look:</span>
-          {(['still-absent', 'reappeared'] as const).map((result) => (
-            <Button
-              key={result}
-              disabled={busy}
-              onClick={() =>
-                void run(
-                  { type: 'worklist.recheck', videoId, n: track.n, result },
-                  result === 'reappeared' ? 'Recorded: it came back.' : 'Recorded: still gone.',
-                )
-              }
-            >
-              {result === 'reappeared' ? 'It came back' : 'Still gone'}
-            </Button>
-          ))}
+        <div className="flex flex-col gap-1.5">
+          <p className={due ? 'text-warn' : 'text-ink-mute'}>
+            {due
+              ? `Later look due: ${due.label.toLowerCase()}. Press F5 on the Subtitles page and look.`
+              : 'Later look: when you look again, press F5 first.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(LATER_LOOK) as RecheckResult[]).map((result) => (
+              <Button
+                key={result}
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    { type: 'worklist.recheck', videoId, n: track.n, result },
+                    `Recorded: ${LATER_LOOK[result].toLowerCase()}.`,
+                  )
+                }
+              >
+                {LATER_LOOK[result]}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
+      {outcome !== 'removed' && outcome !== 'uncertain' && (
+        <SetAside videoId={videoId} track={track} disabled={busy} />
+      )}
+      {(track.history ?? []).length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-ink-mute">
+            History ({track.history?.length ?? 0})
+          </summary>
+          <ol aria-label={`History of track ${track.n}`} className="mt-1 list-decimal pl-4">
+            {(track.history ?? []).map((e, i) => (
+              <li key={i}>
+                {e.at.slice(0, 16).replace('T', ' ')}: {EVENT[e.what]}
+                {e.checkpoint && e.checkpoint !== 'other' ? ` (${e.checkpoint})` : ''}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </li>
+  );
+}
+
+/** Takes a track out of every plan until the person puts it back. Nothing on YouTube changes. */
+function SetAside({
+  videoId,
+  track,
+  disabled,
+}: {
+  videoId: string;
+  track: TrackNote;
+  disabled: boolean;
+}) {
+  const run = useAppStore((s) => s.run);
+  const aside = track.aside === true;
+  return (
+    <Button
+      disabled={disabled}
+      onClick={() =>
+        void run(
+          { type: 'worklist.setAside', videoId, n: track.n, aside: !aside },
+          aside ? 'Back in the plan.' : 'Set aside for a closer look.',
+        )
+      }
+    >
+      {aside ? 'Put back in the plan' : 'Set aside for review'}
+    </Button>
   );
 }

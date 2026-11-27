@@ -127,6 +127,22 @@ note a video: every track (language, kind, name if needed, backup)
 The extension never acts on the page. Its whole view of Studio is the tab's address, so it cannot see whether a
 track is gone; the person's checks are the record, and they are named as such everywhere.
 
+## Large lists, history and later looks (0.11.0)
+
+| Concern                                          | Where                                                          |
+| ------------------------------------------------ | -------------------------------------------------------------- |
+| Track history, append-only, one entry per record | `TrackEventSchema`, `WorklistRepository` (`append`)            |
+| Later looks at a day, a week and a month         | `CHECKPOINTS`, `dueCheckpoint` in `core/worklist/models.ts`    |
+| Set aside: never planned or recorded             | `planSession`, `openTargets`, `recordRemoval`                  |
+| Batches of 10, 25, 50 or 100 videos              | `SessionFilterSchema.videoLimit`, `planSession`                |
+| Dashboard and session history                    | `summarize`, `sessionHistory` in `core/worklist/dashboard.ts`  |
+| Records that contradict each other               | `checkWorklist`, also part of the stored-data check            |
+| Broken IDs in an import, with rows               | `looksMalformed`, `videosInColumn` in `core/worklist/parse.ts` |
+| Backup with sessions; records never overwritten  | `backupOf` (schema 2), `WorklistRepository.restore`            |
+| Pause after a browser start or extension reload  | `pauseAfterRestart` in `background/index.ts`                   |
+
+A record made before 0.11.0 has no history; its removal record stands in for it in reports.
+
 ## Queue (Phase 4)
 
 ```

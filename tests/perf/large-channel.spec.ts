@@ -139,3 +139,63 @@ test('a simulation of every track of 2,500 videos keeps its pace', async ({ ext 
     await finishSimulation(panel);
   });
 });
+
+test('a work list of 10,000 real-video IDs: import, dashboard, search, report, backup', async ({
+  ext,
+}) => {
+  test.setTimeout(300_000);
+  const { panel } = ext;
+  const ID = (n: number) => `made-up${String(n).padStart(4, '0')}`;
+  const lines = ['Video URL'];
+  for (let i = 0; i < 10_000; i += 1) lines.push(`https://www.youtube.com/watch?v=${ID(i)}`);
+  for (let i = 0; i < 100; i += 1) lines.push(ID(i));
+  for (let i = 0; i < 25; i += 1) lines.push(`broken${String(i).padStart(3, '0')}x`);
+
+  await nav(panel, 'Overview');
+  await button(panel, 'Open work list').click();
+  await measured('read and check a 10,125-row file', 15_000, async () => {
+    await panel.getByLabel('List (.csv, .txt)').setInputFiles({
+      name: 'list.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(lines.join('\r\n')),
+    });
+    await expect(
+      panel.getByText(
+        '10,000 videos found, 100 repeated, 0 already on the list, 26 other cells left out.',
+      ),
+    ).toBeVisible({ timeout: 15_000 });
+  });
+  await expect(panel.getByText(/^25 cells look like a broken video ID/)).toBeVisible();
+  await panel.getByRole('checkbox', { name: /I compared made-up/ }).check();
+  await measured('add 10,000 videos and show the dashboard', 30_000, async () => {
+    await button(panel, 'Add 10,000 videos').click();
+    await expect(panel.getByText('0 of 10,000 videos checked')).toBeVisible({ timeout: 30_000 });
+  });
+  await measured('find one video', 5_000, async () => {
+    await panel.getByLabel('Find a video ID').fill(ID(9_999));
+    await expect(panel.getByText('1 video', { exact: true })).toBeVisible();
+  });
+  const report = await measured('save the report as JSON', 15_000, async () => {
+    await button(panel, 'Save report as JSON').click();
+    await panel.getByRole('checkbox', { name: /names my videos/ }).check();
+    return download(panel, 'Save file');
+  });
+  expect((JSON.parse(report.text) as { videos: unknown[] }).videos).toHaveLength(10_000);
+  const backup = await measured('save a backup', 15_000, async () => {
+    await button(panel, 'Save backup').click();
+    await panel.getByRole('checkbox', { name: /names my videos/ }).check();
+    return download(panel, 'Save file');
+  });
+  await measured('put the backup back over the same list', 30_000, async () => {
+    await panel.getByLabel('Backup (.json)').setInputFiles({
+      name: 'backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(backup.text),
+    });
+    await expect(panel.getByText(/^Backup put back: 0 notes added or updated/)).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+  await expect(panel.getByText('0 of 10,000 videos checked')).toBeVisible();
+  expect(ext.problems).toEqual([]);
+});

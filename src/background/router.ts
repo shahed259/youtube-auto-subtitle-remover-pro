@@ -134,8 +134,8 @@ function createHandlers(services: Services): Handlers {
     },
     'worklist.addOpenVideo': async () =>
       worklist.add([(await openVideo()).videoId], new Date().toISOString()),
-    'worklist.restore': async ({ items }) => {
-      const result = await worklist.restore(items);
+    'worklist.restore': async ({ items, sessions = [] }) => {
+      const result = await worklist.restore(items, sessions);
       await logger.log('info', 'worklist.restored', { ...result });
       return result;
     },
@@ -226,6 +226,11 @@ function createHandlers(services: Services): Handlers {
       if (session.channelId !== (await boundChannel())) {
         throw new AppError('CHANNEL_UNCONFIRMED', 'The list is tied to another channel now.');
       }
+      // A page of another channel in front is a sign of the wrong account or channel.
+      const { address } = await services.readStudioConnection();
+      if (address?.channelId && address.channelId !== session.channelId) {
+        throw new AppError('CHANNEL_UNCONFIRMED', 'A page of another channel is open in Studio.');
+      }
       return worklist.setSessionState(sessionId, ['paused'], 'active', now());
     },
     'worklist.cancelSession': ({ sessionId }) =>
@@ -249,6 +254,12 @@ function createHandlers(services: Services): Handlers {
     'worklist.recheck': async ({ videoId, n, result }) => {
       await assertOpen(videoId);
       await worklist.recheck(videoId, n, result, now());
+      await logger.log('info', 'worklist.later-look', { result });
+      return { count: 1 };
+    },
+    'worklist.setAside': async ({ videoId, n, aside }) => {
+      await assertOpen(videoId);
+      await worklist.setAside(videoId, n, aside, now());
       return { count: 1 };
     },
     'data.erase': () =>

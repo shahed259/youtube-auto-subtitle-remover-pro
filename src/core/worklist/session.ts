@@ -10,6 +10,12 @@ import {
   type WorkItem,
 } from './models';
 
+/** Videos per batch the person can choose. 50 unless they choose otherwise. */
+export const BATCH_SIZES = [10, 25, 50, 100] as const;
+export const DEFAULT_BATCH_SIZE = 50;
+/** Sessions kept in a backup at most. */
+export const MAX_SESSIONS = 5_000;
+
 /**
  * A session is a scope the person approved: these tracks, of these videos, on this channel. The
  * person removes each one in Studio and records it. Nothing outside the scope can be recorded, and
@@ -27,6 +33,11 @@ export const SessionFilterSchema = z.strictObject({
     .array(z.strictObject({ videoId: z.string(), n: z.int().min(1).max(MAX_TRACKS) }))
     .max(1)
     .nullable(),
+  /** At most this many videos, the first ones in list order. Missing or null means no limit. */
+  videoLimit: z
+    .union(BATCH_SIZES.map((size) => z.literal(size)))
+    .nullable()
+    .optional(),
 });
 export type SessionFilter = z.infer<typeof SessionFilterSchema>;
 
@@ -59,7 +70,16 @@ export interface Plan {
   targets: Target[];
   scope: Scope;
   /** Tracks that cannot be planned now, and why. */
-  left: { uncertain: number; removed: number; unlisted: number; filtered: number };
+  left: {
+    uncertain: number;
+    removed: number;
+    unlisted: number;
+    filtered: number;
+    /** Set aside by the person for a closer look. */
+    aside: number;
+    /** Fit the choice, but beyond the batch size: for a later batch. */
+    later: number;
+  };
 }
 
 /** 53-bit content hash: shows that a scope changed. Not a signature. */
@@ -83,9 +103,11 @@ function digestOf(targets: readonly Target[]): string {
 export function planSession(items: readonly WorkItem[], filter: SessionFilter): Plan {
   const targets: Target[] = [];
   const kinds: Record<TrackKind, number> = { automatic: 0, uploaded: 0, unknown: 0 };
-  const left = { uncertain: 0, removed: 0, unlisted: 0, filtered: 0 };
+  const left = { uncertain: 0, removed: 0, unlisted: 0, filtered: 0, aside: 0, later: 0 };
   let withoutBackup = 0;
   const only = filter.only && new Set(filter.only.map((t) => `${t.videoId}#${t.n}`));
+  const limit = filter.videoLimit ?? Infinity;
+  const videos = new Set<string>();
 
   for (const item of items) {
     const review = item.review;
@@ -96,6 +118,10 @@ export function planSession(items: readonly WorkItem[], filter: SessionFilter): 
     for (const track of tracks) {
       if (track.removal?.outcome === 'uncertain') {
         left.uncertain += 1;
+        continue;
+      }
+      if (track.aside === true) {
+        left.aside += 1;
         continue;
       }
       if (!trackOpen(track)) {
@@ -111,6 +137,12 @@ export function planSession(items: readonly WorkItem[], filter: SessionFilter): 
         left.filtered += 1;
         continue;
       }
+      // A video in the batch brings every track of it that fits; the limit counts videos.
+      if (!videos.has(item.videoId) && videos.size >= limit) {
+        left.later += 1;
+        continue;
+      }
+      videos.add(item.videoId);
       targets.push({ videoId: item.videoId, n: track.n });
       kinds[track.kind] += 1;
       if (track.backup === null || track.backup === 'none') withoutBackup += 1;
@@ -119,7 +151,7 @@ export function planSession(items: readonly WorkItem[], filter: SessionFilter): 
   return {
     targets,
     scope: {
-      videos: new Set(targets.map((t) => t.videoId)).size,
+      videos: videos.size,
       tracks: targets.length,
       kinds,
       withoutBackup,
@@ -134,11 +166,17 @@ export function openTargets(session: Session, items: readonly WorkItem[]): Targe
   const byId = new Map(items.map((item) => [item.videoId, item]));
   return session.targets.filter(({ videoId, n }) => {
     const track = byId.get(videoId)?.review?.tracks?.find((t) => t.n === n);
-    return track !== undefined && track.removal?.sessionId !== session.sessionId;
+    // A track set aside after approval waits for the person, outside the session.
+    return (
+      track !== undefined && track.aside !== true && track.removal?.sessionId !== session.sessionId
+    );
   });
 }
 
-/** Whether a pilot has shown, by the person's own checks, that removal works for them. */
+/**
+ * Whether a pilot has shown, by the person's own checks, that removal works for them. A track that
+ * came back later still showed that removing works; its removal stays in the history.
+ */
 export function pilotPassed(sessions: readonly Session[], items: readonly WorkItem[]): boolean {
   const byId = new Map(items.map((item) => [item.videoId, item]));
   return sessions.some(
@@ -146,8 +184,16 @@ export function pilotPassed(sessions: readonly Session[], items: readonly WorkIt
       session.kind === 'pilot' &&
       session.state === 'finished' &&
       session.targets.every(({ videoId, n }) => {
-        const removal = byId.get(videoId)?.review?.tracks?.find((t) => t.n === n)?.removal;
-        return removal?.sessionId === session.sessionId && removal.outcome === 'removed';
+        const track = byId.get(videoId)?.review?.tracks?.find((t) => t.n === n);
+        const { removal, history = [] } = track ?? {};
+        return (
+          (removal?.sessionId === session.sessionId && removal.outcome === 'removed') ||
+          history.some(
+            (e) =>
+              e.sessionId === session.sessionId &&
+              (e.what === 'removed' || e.what === 'settled-removed'),
+          )
+        );
       }),
   );
 }

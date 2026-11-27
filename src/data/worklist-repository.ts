@@ -1,12 +1,18 @@
 import { AppError } from '@/core/domain/errors';
 import {
   BackupSchema,
+  dueCheckpoint,
+  hasRecords,
+  MAX_EVENTS,
   MAX_WORK_ITEMS,
   RemovalSchema,
   WorkItemSchema,
   WorkReviewSchema,
   type Backup,
+  type CheckpointId,
+  type RecheckResult,
   type Removal,
+  type TrackEvent,
   type TrackNote,
   type WorkItem,
   type WorkReview,
@@ -17,6 +23,13 @@ import type { AppDatabase } from './db';
 export interface AddResult {
   added: number;
   already: number;
+}
+
+export interface RestoreResult extends AddResult {
+  /** Notes kept as they are here, because removals are recorded in them. */
+  kept: number;
+  /** Sessions put back. */
+  sessions: number;
 }
 
 /** The user's notes about real videos. Kept apart from demo data, and never read by a job. */
@@ -44,12 +57,38 @@ export class WorklistRepository {
     return this.#merge(items, () => false);
   }
 
-  /** Puts a backup back. A note here is replaced only by a newer one. */
-  restore(items: readonly WorkItem[]): Promise<AddResult> {
+  /**
+   * Puts a backup back. A note here is replaced only by a newer one, and never when a removal is
+   * recorded in it: that record is history, and a file cannot rewrite it. Sessions missing here are
+   * added; an open one comes back paused, or cancelled if a session is already open here.
+   */
+  restore(items: readonly WorkItem[], sessions: readonly Session[] = []): Promise<RestoreResult> {
     const valid = new Map(items.map((item) => [item.videoId, WorkItemSchema.parse(item)]));
-    return this.#merge([...valid.values()], (here, there) => {
-      const [old, next] = [here.review?.checkedAt ?? '', there.review?.checkedAt ?? ''];
-      return next > old;
+    const incoming = [
+      ...new Map(sessions.map((s) => [s.sessionId, SessionSchema.parse(s)])).values(),
+    ];
+    const { workItems, workSessions } = this.#db;
+    return this.#db.transaction('rw', workItems, workSessions, async () => {
+      let kept = 0;
+      const result = await this.#merge([...valid.values()], (here, there) => {
+        const [old, next] = [here.review?.checkedAt ?? '', there.review?.checkedAt ?? ''];
+        if (next <= old) return false;
+        if (hasHistory(here)) kept += 1;
+        return !hasHistory(here);
+      });
+      const known = new Set((await workSessions.toArray()).map((s) => s.sessionId));
+      let open = (await workSessions.where('state').anyOf('active', 'paused').count()) > 0;
+      const fresh = incoming
+        .filter((s) => !known.has(s.sessionId))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((s): Session => {
+          if (s.state !== 'active' && s.state !== 'paused') return s;
+          const state = open ? 'cancelled' : 'paused';
+          open = true;
+          return { ...s, state };
+        });
+      await workSessions.bulkAdd(fresh);
+      return { ...result, kept, sessions: fresh.length };
     });
   }
 
@@ -177,7 +216,20 @@ export class WorklistRepository {
         if (track.removal && track.removal.outcome !== 'not-removed') {
           throw new AppError('INVALID_STATE', 'This track already has a removal recorded.');
         }
-        return { removal: valid };
+        if (track.aside === true) {
+          throw new AppError('INVALID_STATE', 'This track is set aside for a closer look.');
+        }
+        // An earlier "it came back" stays in the history; the new removal starts fresh.
+        return {
+          removal: valid,
+          recheck: null,
+          history: append(track, {
+            at: valid.at,
+            what: valid.outcome,
+            sessionId,
+            checkpoint: null,
+          }),
+        };
       });
       const items = await this.list();
       const done = openTargets(session, items).length === 0;
@@ -203,19 +255,59 @@ export class WorklistRepository {
       }
       const all = seen.absent && seen.othersUnchanged && seen.videoUnchanged;
       const outcome = all ? 'removed' : seen.absent ? 'uncertain' : 'not-removed';
-      return { removal: RemovalSchema.parse({ ...track.removal, ...seen, outcome }) };
+      const removal = RemovalSchema.parse({ ...track.removal, ...seen, outcome });
+      return {
+        removal,
+        history: append(track, {
+          at: seen.at,
+          what: `settled-${outcome}`,
+          sessionId: removal.sessionId,
+          checkpoint: null,
+        }),
+      };
     });
   }
 
-  /** A later look. A track that came back is open again, and the video needs a look. */
-  async recheck(videoId: string, n: number, result: 'still-absent' | 'reappeared', at: string) {
+  /**
+   * A later look at a removed track, counted for the planned checkpoint that is due. A track that came
+   * back is open again; one the person is unsure about makes the video need a look. The removal record
+   * stays in the history either way.
+   */
+  async recheck(videoId: string, n: number, result: RecheckResult, at: string): Promise<void> {
     await this.#changeTrack(videoId, n, (track) => {
       if (track.removal?.outcome !== 'removed') {
         throw new AppError('INVALID_STATE', 'Only a removed track can be checked again.');
       }
-      return result === 'reappeared'
-        ? { removal: null, recheck: { at, result } }
-        : { recheck: { at, result } };
+      const checkpoint: CheckpointId = dueCheckpoint(track, at)?.id ?? 'other';
+      const history = append(track, {
+        at,
+        what: result === 'uncertain' ? 'look-uncertain' : result,
+        sessionId: track.removal.sessionId,
+        checkpoint,
+      });
+      const recheck = { at, result, checkpoint };
+      return result === 'reappeared' ? { removal: null, recheck, history } : { recheck, history };
+    });
+  }
+
+  /** Sets a track aside for a closer look, or puts it back. A set-aside track is never planned. */
+  async setAside(videoId: string, n: number, aside: boolean, at: string): Promise<void> {
+    await this.#changeTrack(videoId, n, (track) => {
+      if ((track.aside === true) === aside) {
+        throw new AppError(
+          'INVALID_STATE',
+          aside ? 'It is set aside already.' : 'It is not set aside.',
+        );
+      }
+      return {
+        aside,
+        history: append(track, {
+          at,
+          what: aside ? 'set-aside' : 'back-in-plan',
+          sessionId: null,
+          checkpoint: null,
+        }),
+      };
     });
   }
 
@@ -267,5 +359,15 @@ export class WorklistRepository {
   }
 }
 
-const hasHistory = (item: WorkItem) =>
-  (item.review?.tracks ?? []).some((t) => t.removal !== null || t.recheck !== null);
+const hasHistory = hasRecords;
+
+function append(track: TrackNote, event: TrackEvent): TrackEvent[] {
+  const history = track.history ?? [];
+  if (history.length >= MAX_EVENTS) {
+    throw new AppError(
+      'INVALID_STATE',
+      'This track’s history is full. Save a backup and ask for help.',
+    );
+  }
+  return [...history, event];
+}

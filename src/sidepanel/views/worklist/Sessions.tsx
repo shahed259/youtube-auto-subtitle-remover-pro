@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TrackKind, WorkItem } from '@/core/worklist/models';
 import {
+  BATCH_SIZES,
+  DEFAULT_BATCH_SIZE,
   openTargets,
   planSession,
   type Session,
   type SessionFilter,
 } from '@/core/worklist/session';
 import { planCsv } from '@/core/worklist/report';
-import { FIELD, Tick } from '@/sidepanel/components/diagnostics/evidence-ui';
+import { Choice, FIELD, Tick } from '@/sidepanel/components/diagnostics/evidence-ui';
 import { Badge, Button, Card } from '@/sidepanel/components/ui';
 import { saveFile } from '@/sidepanel/download';
 import { formatCount, plural } from '@/sidepanel/format';
@@ -240,6 +242,7 @@ export function BatchPlanner({ items }: { items: readonly WorkItem[] }) {
   const [skipLanguages, setSkipLanguages] = useState<readonly string[]>([]);
   const [skipKinds, setSkipKinds] = useState<readonly TrackKind[]>([]);
   const [backedUpOnly, setBackedUpOnly] = useState(false);
+  const [size, setSize] = useState<(typeof BATCH_SIZES)[number]>(DEFAULT_BATCH_SIZE);
   const [approving, setApproving] = useState(false);
   const filter = useMemo<SessionFilter>(
     () => ({
@@ -251,8 +254,9 @@ export function BatchPlanner({ items }: { items: readonly WorkItem[] }) {
           : (Object.keys(KIND) as TrackKind[]).filter((k) => !skipKinds.includes(k)),
       backedUpOnly,
       only: null,
+      videoLimit: size,
     }),
-    [languages, skipLanguages, skipKinds, backedUpOnly],
+    [languages, skipLanguages, skipKinds, backedUpOnly, size],
   );
   const plan = useMemo(() => planSession(items, filter), [items, filter]);
   const toggle = <T,>(list: readonly T[], value: T, on: boolean) =>
@@ -294,12 +298,24 @@ export function BatchPlanner({ items }: { items: readonly WorkItem[] }) {
         <Tick checked={backedUpOnly} onChange={setBackedUpOnly}>
           Only tracks with a backup
         </Tick>
+        <Choice
+          label="Videos in this batch, at most"
+          value={String(size)}
+          options={SIZE_OPTIONS}
+          onChange={(value) => setSize(Number(value) as (typeof BATCH_SIZES)[number])}
+        />
         <p>
           {plural(plan.scope.tracks, 'track')} in {plural(plan.scope.videos, 'video')}. Left out:{' '}
           {formatCount(plan.left.filtered)} by your choice, {formatCount(plan.left.uncertain)} not
           sure yet, {formatCount(plan.left.removed)} already removed,{' '}
-          {formatCount(plan.left.unlisted)} in videos whose tracks are not listed.
+          {formatCount(plan.left.unlisted)} in videos whose tracks are not listed,{' '}
+          {formatCount(plan.left.aside)} set aside for review.
         </p>
+        {plan.left.later > 0 && (
+          <p className="text-ink-mute">
+            {plural(plan.left.later, 'more track')} fit your choice and wait for a later batch.
+          </p>
+        )}
         {approving ? (
           <Approval kind="batch" filter={filter} items={items} onDone={() => setApproving(false)} />
         ) : (
@@ -315,3 +331,10 @@ export function BatchPlanner({ items }: { items: readonly WorkItem[] }) {
     </Card>
   );
 }
+
+const SIZE_OPTIONS = Object.fromEntries(
+  BATCH_SIZES.map((size) => [
+    String(size),
+    `${size} videos${size === DEFAULT_BATCH_SIZE ? ' (usual)' : ''}`,
+  ]),
+);

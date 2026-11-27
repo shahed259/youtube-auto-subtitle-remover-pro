@@ -12,6 +12,7 @@ import {
   OperationSchema,
   type Job,
 } from '@/core/queue/models';
+import { checkWorklist } from '@/core/worklist/dashboard';
 import { WorkItemSchema } from '@/core/worklist/models';
 import { SessionSchema } from '@/core/worklist/session';
 import type { z } from '@/core/zod';
@@ -53,12 +54,12 @@ export class MaintenanceRepository {
         return valid;
       };
       const settings = db.settings.toArray().then((rows) => rows.map(({ key: _key, ...s }) => s));
-      await read('settings', settings, SettingsSchema);
+      const [saved] = await read('settings', settings, SettingsSchema);
       await read('logs', db.logs.toArray(), LogEntrySchema);
       await read('checkpoints', db.checkpoints.toArray(), CheckpointSchema);
       await read('operations', db.operations.toArray(), OperationSchema);
-      await read('workItems', db.workItems.toArray(), WorkItemSchema);
-      await read('workSessions', db.workSessions.toArray(), SessionSchema);
+      const workItems = await read('workItems', db.workItems.toArray(), WorkItemSchema);
+      const workSessions = await read('workSessions', db.workSessions.toArray(), SessionSchema);
       const channels = await read('channels', db.channels.toArray(), ChannelSchema);
       const videos = await read('videos', db.videos.toArray(), VideoSchema);
       const tracks = await read('tracks', db.tracks.toArray(), CaptionTrackSchema);
@@ -109,7 +110,10 @@ export class MaintenanceRepository {
       for (const lock of locks)
         if (!jobById.has(lock.jobId)) conflict('channel lock without its job');
 
-      const conflicts = Object.entries(tally).map(([what, n]) => `${n} × ${what}`);
+      const conflicts = [
+        ...Object.entries(tally).map(([what, n]) => `${n} × ${what}`),
+        ...checkWorklist(workItems, workSessions, saved?.worklistChannel ?? null),
+      ];
       const ok = conflicts.length === 0 && Object.keys(unreadable).length === 0;
       return { checked, unreadable, conflicts, ok };
     });

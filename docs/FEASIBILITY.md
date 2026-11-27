@@ -198,12 +198,14 @@ What this means:
 
 ## Policy review and capability records, 27 November 2026
 
-| Question                                   | State         | Finding                                         |
-| ------------------------------------------ | ------------- | ----------------------------------------------- |
-| Studio shows Delete on an automatic track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Studio shows Delete on an uploaded track   | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026 |
-| Removing a track by hand works, stays gone | NOT VERIFIED  | Needs the pilot below, and a later look         |
-| A program may remove tracks in Studio      | NOT VERIFIED  | Needs YouTube's prior written permission        |
+| Question                                  | State         | Finding                                                      |
+| ----------------------------------------- | ------------- | ------------------------------------------------------------ |
+| Studio shows Delete on an automatic track | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Studio shows Delete on an uploaded track  | USER-REPORTED | Enabled, Editor / Editor (Limited), 27 Nov 2026              |
+| Removing an automatic track by hand works | USER-REPORTED | One pilot: an automatic bn track, gone after F5, 27 Nov 2026 |
+| Removing an uploaded track by hand works  | NOT VERIFIED  | No pilot on an uploaded or created track yet                 |
+| A removed track stays gone                | NOT VERIFIED  | Needs the later looks: after a day, a week and a month       |
+| A program may remove tracks in Studio     | NOT VERIFIED  | Needs YouTube's prior written permission                     |
 
 Read again today:
 
@@ -224,6 +226,33 @@ What follows:
   capability stays not built.
 - **Backup:** Help documents "Download subtitles" in the Options menu. Before removing an uploaded track, download it.
 - **Coming back:** not documented either way. A later look is part of every removal.
+
+## Capability review after the first pilot, 27 November 2026
+
+The user reported the first supervised removal: one automatic Bangla (bn) track, removed in Studio by the user with
+an Editor / Editor (Limited) account, absent after reloading, and recorded in the extension as removed and checked.
+Official pages read again the same day:
+
+| Page                                                                             | What it says                                                                                                                                                                           |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [captions.delete](https://developers.google.com/youtube/v3/docs/captions/delete) | Needs OAuth with the `youtube.force-ssl` or `youtubepartner` scope; `onBehalfOfContentOwner` is "intended exclusively for YouTube content partners". 50 quota units per call           |
+| [captions.list](https://developers.google.com/youtube/v3/docs/captions/list)     | The same scopes, per video                                                                                                                                                             |
+| [Channel permissions](https://support.google.com/youtube/answer/9481328)         | Editor: "Can edit everything". Editor (Limited): "Same permissions as Editor", without revenue data. Subtitle Editor: "Can add, edit, publish and delete subtitles on eligible videos" |
+| [Add subtitles & captions](https://support.google.com/youtube/answer/2734796)    | Automatic captions "will automatically be published". Nothing on bulk deletion, or on whether removed ones return                                                                      |
+| [Terms of Service](https://www.youtube.com/t/terms)                              | No access "using any automated means (such as robots, botnets or scrapers)" except search engines or "with YouTube's prior written permission"                                         |
+
+Four separate things:
+
+|     | What                                                                      | State                                                                                                                                                                                                                       |
+| --- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | Removing an **automatic** track by hand, in Studio, with this Editor role | User-verified once (USER-REPORTED). Whether it stays gone: NOT VERIFIED                                                                                                                                                     |
+| B   | Removing an **uploaded or created** track by hand                         | NOT VERIFIED: no pilot yet. Delete is shown (user-reported)                                                                                                                                                                 |
+| C   | Read-only tooling that is permitted                                       | The work list: it reads only the address of the tab in front, plans, and records what the person did. No page is read                                                                                                       |
+| D   | Automation that needs more authorization                                  | Any program that clicks, deletes or reads Studio pages: YouTube's prior written permission. The Data API route needs an OAuth grant for the channel; Editor roles do not give API access and owner OAuth is impossible here |
+
+Conclusion: no officially supported bulk mechanism is available to this user. Studio UI permission is not
+authorization for unattended automation. The supported route stays removal by hand, one track at a time, with the
+extension planning batches and recording the person's checks.
 
 ## Route
 
