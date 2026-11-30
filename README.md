@@ -1,6 +1,34 @@
+<div align="center">
+
+<img src="assets/icon.svg" alt="" width="88" />
+
 # YouTube Auto-Subtitle Bulk Remover Pro
 
 A Chrome side panel for inventorying a channel's subtitle tracks and planning the removal of all of them.
+
+![Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-4285F4?logo=googlechrome&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-Vitest_+_Playwright-6E9F18?logo=vitest&logoColor=white)
+![CI](https://github.com/shahed259/youtube-auto-subtitle-remover-pro/actions/workflows/ci.yml/badge.svg)
+
+</div>
+
+### Highlights
+
+- **Safety first:** read-only by design. A strict CSP, a locked-down manifest, ESLint import rules and a build-time
+  security audit enforce that the extension cannot change a channel ([Security](docs/SECURITY.md)).
+- **Scales to large channels:** IndexedDB (Dexie) storage, a virtualized UI and resumable, pausable job queues, measured
+  on 10,000 videos in a real browser.
+- **Supervised workflow for real channels:** plans removal scopes, pilots and sessions; a person does each removal in
+  Studio and the extension records it, with follow-up checks after a day, a week and a month.
+- **Privacy tools:** on-device screenshot cleaning and redaction of anything sensitive before evidence is exported.
+- **Well tested:** 35 unit suites, 10 Playwright end-to-end suites with accessibility checks (axe), and CI on Windows,
+  macOS and Linux.
+
+**Stack:** React 19 · TypeScript · Vite · Tailwind CSS v4 · Zustand · Dexie (IndexedDB) · Zod · TanStack Virtual ·
+Vitest · Playwright
 
 **Status: audit-only.** Nothing here can change YouTube, and live channels are not read. On an offline
 demo channel of 2,500 invented videos it classifies subtitles, runs resumable audits, rehearses removal,
